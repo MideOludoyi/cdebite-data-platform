@@ -1,0 +1,36 @@
+# Local credentials and settings
+.env
+.env.*
+!.env.example
+.aws/
+secrets/
+*credentials*.json
+*service-account*.json
+*.pem
+*.key
+profiles.yml
+
+# Terraform
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+
+# Local extracts and logs
+data/
+extracts/
+*.parquet
+logs/
+*.log
+airflow.db*
+
+# Python, dbt and macOS
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dbt/target/
+dbt/dbt_packages/
+.DS_Store

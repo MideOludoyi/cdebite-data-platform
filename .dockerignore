@@ -1,0 +1,10 @@
+**
+!pyproject.toml
+!src/**/*.py
+!dags/**/*.py
+!warehouse/**/*.sql
+!dbt/dbt_project.yml
+!dbt/models/**/*.sql
+!dbt/models/**/*.yml
+!dbt/macros/**/*.sql
+!dbt/tests/**/*.sql
