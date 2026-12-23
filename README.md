@@ -2,7 +2,7 @@
 
 CDEBite needs to explain the margin on each order, the cause of delivery delays and whether a promotion brings customers back. This design brings together six Supabase tables, two partitioned event feeds and four private Google Sheets for Lisbon, Porto, Braga and Coimbra.
 
-**Project status** · The first S3 inventory covers 62 Parquet files totalling 14.20 MB. PostgreSQL connectivity, Parquet schemas and access to the four trackers through the Sheets API still need verification. The architecture below describes the planned deployment.
+**Project status** · Read-only PostgreSQL checks confirmed all six tables and all 59 documented column names. The [orders profile](docs/source-contracts.md#orders-profile-and-first-extraction-window) found 15,500 visible orders, each with a unique ID and an update timestamp. The [October S3 profile](docs/source-contracts.md#october-2026-profile) covered 157,563 rows across 62 Parquet files. GPS transformation SQL passed local tests on synthetic data. Redshift execution and access to the four trackers through the Sheets API remain unverified. The architecture below describes the planned deployment.
 
 [Architecture](#proposed-architecture) · [Source inventory](#source-inventory) · [Data quality](#from-a-source-file-to-a-trusted-metric) · [Cost estimate](#frankfurt-cost-model)
 
@@ -18,26 +18,47 @@ CDEBite needs to explain the margin on each order, the cause of delivery delays 
 
 | Source | Coverage | Discovery result |
 |---|---|---|
-| Supabase PostgreSQL | Users, restaurants, orders, order items, payments and couriers | Six expected tables. Access to the credential parameter was verified. |
-| S3 app events | User actions and session data | 31 Parquet files, 6,731,213 bytes |
-| S3 driver GPS pings | Courier locations and status | 31 Parquet files, 7,471,147 bytes |
+| Supabase PostgreSQL | Users, restaurants, orders, order items, payments and couriers | 61 visible columns. The two additional fields on `orders` are `delivery_latitude` and `delivery_longitude`. Both are nullable and numeric. |
+| S3 app events | User actions and session data | 31 days, 77,490 distinct event IDs. Every `event_properties` value parsed as a JSON object. |
+| S3 driver GPS pings | Courier locations and status | 31 days, 80,073 receipts and 79,241 distinct ping IDs. Exactly 832 IDs appeared twice. Only `received_at` differed. |
 | Google Sheets | Courier shifts, promotions, restaurant commissions and support refunds | Four private copies created and headers recorded |
+
+The [source contracts](docs/source-contracts.md) record what a row represents, how to identify it and how to check changes for each input.
 
 ### Source access and ingestion
 
 | Input | How the pipeline reads it | How a repeat run works |
 |---|---|---|
 | Supabase PostgreSQL | The extractor retrieves the database login from the institute’s SSM parameter at runtime. Python and psycopg stream read-only queries over TLS. | Use an overlapping `updated_at` window and primary key for users, restaurants, orders and payments. Compare snapshots by key and row hash for order items and couriers, whose expected schemas only specify creation times. |
-| Institute S3 | Boto3 lists approved Parquet prefixes and reads app events and GPS pings with the institute identity. A separate client writes the original files to project S3. | Track source key and version or checksum. Revisit recent partitions for late files and periodically compare the complete inventory to catch older arrivals. |
+| Institute S3 | Boto3 lists approved Parquet prefixes and reads app events and GPS pings with the institute identity. A separate client writes the original files to project S3. | Compare both prefixes against the last committed manifest each run. Process new and changed objects by key and version or checksum, including older partitions. |
 | Four private Google Sheets | A viewer service account reads the owner’s copies through the PyAirbyte Google Sheets connector. Preserve original headers and cell values alongside each extract. | Read a snapshot per tracker, record a content hash and skip unchanged snapshots. Verify duplicate headers and dates against the Sheets API before relying on the connector. |
 
 The institute identity is reserved for source reads. Terraform and destination writes use the project identity. Check both account IDs before extraction and restrict Terraform to the project account. Keep credentials, raw customer data and GPS coordinates out of Git, container layers, Terraform state and task logs.
+
+**Connection test, 23 December 2026.** The client used the Supabase CA certificate and verified the server hostname. The following query returned `(1, 'on')`. It confirmed that the session could execute SQL and that the test transaction was read-only. The test accessed no application rows.
+
+```sql
+SELECT 1, current_setting('transaction_read_only');
+```
+
+### Profile orders locally
+
+Use a Python 3.12 environment in `.venv` with the project dependencies installed. The [PostgreSQL profiler](src/cdebite/profile_postgres.py) takes the AWS profile, region, SSM parameter name, schema and certificate path at runtime. Supply those settings locally through the shell variables below. The [connector](src/cdebite/postgres_source.py) retrieves the database credentials from SSM in memory.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m cdebite.profile_postgres \
+  --profile "$SOURCE_AWS_PROFILE" --region "$SOURCE_AWS_REGION" \
+  --parameter "$SOURCE_SSM_PARAMETER" --schema "$SOURCE_PG_SCHEMA" \
+  --ca-file "$SOURCE_PG_CA_FILE" --orders
+```
+
+The check counts visible orders, null keys, repeated IDs and missing update times. It creates no extract and leaves ingestion checkpoints unchanged. The latest observed update was 1 November 2026 at 00:59:01 UTC, so the [planned first batch](docs/source-contracts.md#orders-profile-and-first-extraction-window) includes updates on 1 November.
 
 ### From a source file to a trusted metric
 
 1. **Land the batch.** Retain source values in private, encrypted S3 Parquet objects. Record the source, extraction time, run ID, object checksum and row count in a batch manifest. A retry reuses the same logical batch ID.
 2. **Load the warehouse.** Validate schemas and file counts first. Use a separate load prefix for any necessary Parquet column alignment or nested event payload conversion. Generate a Redshift `COPY` manifest with file lengths from the accepted files and load into staging. The lake and warehouse share a region. [Redshift Parquet loading](https://docs.aws.amazon.com/redshift/latest/dg/copy-usage_notes-copy-from-columnar.html)
-3. **Build with dbt Core.** Standardise timestamps, cities, email addresses and money types. Keep payment attempts separate from orders, match commercial terms by effective date and deduplicate events by their source IDs. Calculate business dates in `Europe/Lisbon`.
+3. **Build with dbt Core.** Standardise timestamps, cities, email addresses and money types. Keep payment attempts separate from orders and match commercial terms by effective date. [Group GPS receipts](docs/source-contracts.md#gps-receipts-and-observations) into one consistent observation per ping and flag conflicting versions for review. Calculate business dates in `Europe/Lisbon`.
 4. **Validate and publish.** Run `dbt build` against candidate models. Check key uniqueness, relationships, event gaps, row counts and payment totals. Publish passing models and advance the batch checkpoint together. On failure, keep the last successful marts available, retry transient errors and send a sanitised SNS alert. [dbt build behaviour](https://docs.getdbt.com/reference/commands/build)
 
 | Consumer | Grain and decision |

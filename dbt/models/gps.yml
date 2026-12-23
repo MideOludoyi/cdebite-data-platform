@@ -1,0 +1,41 @@
+version: 2
+
+sources:
+  - name: landing
+    schema: landing
+    tables:
+      - name: driver_gps_pings
+        description: >
+          Restricted GPS receipts from the active file versions. Include each
+          committed file once, retaining all original receipts within it.
+        columns:
+          - name: ping_id
+            description: A logical ping may occur in several source rows.
+          - name: ping_timestamp
+            description: Time of the GPS observation in UTC.
+          - name: received_at
+            description: Time the source received this copy in UTC.
+
+models:
+  - name: stg_gps_readings
+    description: >
+      Restricted view with one row per distinct set of observation values.
+      Rows with a rejection reason remain here for review.
+    columns:
+      - name: reading_versions
+        description: Number of different observation payloads for this ping ID.
+      - name: source_row_count
+        description: Number of landing rows with the same ID and observation values.
+  - name: int_gps_pings
+    description: >
+      One accepted observation per ping ID across all active partitions.
+      Keep this model restricted because it contains precise coordinates.
+    columns:
+      - name: ping_id
+        data_tests: [not_null, unique]
+      - name: first_received_at
+        description: Earliest receipt of this observation. Use for initial arrival delay.
+      - name: last_received_at
+        description: Latest receipt of this observation.
+      - name: repeat_count
+        description: Number of source rows beyond the first for this observation.
