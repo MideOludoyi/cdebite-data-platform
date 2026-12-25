@@ -15,7 +15,7 @@ On 23 December 2026 the source role could see all six expected tables and all 59
 | `restaurants` | A restaurant | `restaurant_id` | 11 / 11 | Revisit an overlapping `updated_at` window |
 | `users` | A customer account | `user_id` | 8 / 8 | Revisit an overlapping `updated_at` window |
 
-**Delivery locations.** PostgreSQL reports `orders.delivery_latitude` and `orders.delivery_longitude` as nullable `numeric` fields. Both are absent from the brief. Retain them in restricted raw storage for potential delivery analysis. Keep missing coordinates null and publish aggregate results only.
+**Delivery locations.** PostgreSQL reports `orders.delivery_latitude` and `orders.delivery_longitude` as nullable `numeric` fields, declared as `numeric(9,6)`. Both are absent from the brief. Retain them in restricted raw storage for potential delivery analysis. Keep missing coordinates null and publish aggregate results only.
 
 ### Read-only sample results, 23 December 2026
 
@@ -56,6 +56,8 @@ ORDER BY updated_at, order_id
 ```
 
 An update exactly at the upper boundary belongs to the next interval. The UUID gives a stable order when timestamps tie. The 15,500 rows are a reference count for the profiled snapshot. Recount the selected interval in the same consistent snapshot as the extract, then reconcile that count with the files and batch manifest. Keep the last committed checkpoint until publication succeeds. Reprocess an overlap on subsequent runs and reconcile by key to handle late changes.
+
+**First batch, 25 December 2026.** Batch `20261001T000000Z_20261102T000000Z_r1` extracted this window from one read-only repeatable-read snapshot. The snapshot count, the rows written and an independent read-back of the stored Parquet all gave 15,500 rows and 15,500 distinct non-null `order_id` values. The stored update range matched the profile, the rows kept the contract's sort order, and a retry reused the committed batch without writing. The declared types were `uuid` for the four identifiers, `character varying` for `promo_code` and `order_status`, `numeric(10,2)` for the four amounts, `numeric(9,6)` for both coordinates and `timestamp with time zone` for all six timestamps. Parquet keeps the amounts and coordinates as exact decimals, the identifiers as UUID text and the timestamps in UTC.
 
 ## S3 event feeds
 
