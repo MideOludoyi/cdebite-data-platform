@@ -86,6 +86,16 @@ def create_once(s3, bucket: str, key: str, body: bytes) -> bool:
     return True
 
 
+def put_identical(s3, bucket: str, key: str, body: bytes) -> None:
+    """Create the object, or accept an existing one only if its bytes are identical."""
+    if create_once(s3, bucket, key, body):
+        return
+    # An interrupted attempt may have left this object. Reuse it only if identical.
+    head = s3.head_object(Bucket=bucket, Key=key, ChecksumMode="ENABLED")
+    if head.get("ChecksumSHA256") != sha256_base64(body):
+        raise BatchConflict(f"{key} holds different data. Use a new revision.")
+
+
 def object_exists(s3, bucket: str, key: str) -> bool:
     """List the exact key, so a missing object is not reported as access denied."""
     page = s3.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
@@ -130,15 +140,7 @@ def publish_batch(
             "bytes": len(body),
             "sha256": sha256_base64(body),
         }
-        # An interrupted attempt may have left this file. Reuse it only if identical.
-        if not create_once(s3, bucket, entry["key"], body):
-            head = s3.head_object(
-                Bucket=bucket, Key=entry["key"], ChecksumMode="ENABLED"
-            )
-            if head.get("ChecksumSHA256") != entry["sha256"]:
-                raise BatchConflict(
-                    f"{entry['key']} holds different data. Use a new revision."
-                )
+        put_identical(s3, bucket, entry["key"], body)
         entries.append(entry)
 
     manifest = {**batch.describe(), **details, "files": entries}
