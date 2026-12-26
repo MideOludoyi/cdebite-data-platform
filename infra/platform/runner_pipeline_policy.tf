@@ -1,6 +1,9 @@
 locals {
-  # Created outside Terraform so the login never enters state. Only its name is used here.
-  source_login_parameter_arn = "arn:aws:ssm:eu-central-1:${var.project_account_id}:parameter/cdebite/source/supabase"
+  # Created outside Terraform so the logins never enter state. Only their names are used here.
+  source_login_parameter_arns = [
+    for name in ["supabase", "s3-reader"] :
+    "arn:aws:ssm:eu-central-1:${var.project_account_id}:parameter/cdebite/source/${name}"
+  ]
 }
 
 resource "aws_iam_role_policy" "runner_pipeline" {
@@ -30,7 +33,7 @@ resource "aws_iam_role_policy" "runner_pipeline" {
         Sid      = "ReadSourceLogin"
         Effect   = "Allow"
         Action   = "ssm:GetParameter"
-        Resource = local.source_login_parameter_arn
+        Resource = local.source_login_parameter_arns
       },
       {
         Sid      = "ReadWarehouseLogin"
