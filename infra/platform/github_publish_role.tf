@@ -1,5 +1,7 @@
 locals {
-  github_repository = "MideOludoyi/cdebite-data-platform"
+  # GitHub issues immutable subjects for this repository. The owner and repository
+  # IDs follow the names, so a deleted and recreated repository cannot reuse this trust.
+  github_subject = "repo:MideOludoyi@42945580/cdebite-data-platform@1512651751"
 }
 
 resource "aws_iam_role" "github_publish" {
@@ -15,7 +17,7 @@ resource "aws_iam_role" "github_publish" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:${local.github_repository}:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub" = "${local.github_subject}:ref:refs/heads/main"
         }
       }
     }]
