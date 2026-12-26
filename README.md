@@ -260,7 +260,7 @@ October 2026, 15,500 orders, 12,402 delivered.
 
 ## Costs and cleanup
 
-The platform is billed by use in `eu-central-1`. Redshift Serverless charges while queries run (a 60-second minimum at 4 RPUs is about USD 0.03). The warehouse's public IPv4 address costs about USD 0.005 per hour. Storage for a few hundred MB of lake data, the warehouse, the managed secret and commit-tagged ECR images of about 0.8 GB each adds a few dollars a month. The SSM Standard parameters, SNS, IAM, GitHub Actions for a public repository and the Google project cost nothing. Local Airflow runs on my Mac at no cloud cost.
+The platform is billed by use in `eu-central-1`. Redshift Serverless charges only while queries run (a 60-second minimum at 4 RPUs is about USD 0.03). Public access is the largest fixed cost. A cost check on 27 December found four public IPv4 addresses, all managed by Redshift (three network interfaces and one Elastic IP on its endpoint), at USD 0.005 an hour each: about USD 14.60 a month together. Removing `operator_cidr` and applying makes the warehouse private and removes them. The managed secret costs about USD 0.40 a month. ECR holds four commit-tagged images (3.3 GB, about USD 0.33 a month), and each push to `main` adds about 0.8 GB. The 52 MiB lake, SSM Standard parameters, SNS, IAM, GitHub Actions for a public repository and the Google project cost almost nothing. Idle, the platform costs about USD 15 a month. Net spend for December was USD 0.00 at the time of the check, and a USD 10 monthly budget watches it. Local Airflow runs on my Mac at no cloud cost.
 
 After the course:
 

@@ -438,7 +438,7 @@ body.editing [contenteditable="true"] { outline: 2px dashed rgba(224, 66, 31, 0.
         <div class="reveal" style="display:flex; gap:24px; --i:2"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">All 12 data sources load into one place every night.</p></div>
         <div class="reveal" style="display:flex; gap:24px; --i:3"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">Every number is checked. 148 of 148 checks pass.</p></div>
         <div class="reveal" style="display:flex; gap:24px; --i:4"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">If a step breaks, it tries again and sends an email.</p></div>
-        <div class="reveal" style="display:flex; gap:24px; --i:5"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">It costs only a few dollars a month to run.</p></div>
+        <div class="reveal" style="display:flex; gap:24px; --i:5"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">It costs about $15 a month when idle.</p></div>
     </div>
     <div class="ticket tilt-r reveal" style="left:1100px; top:420px; width:692px; --i:3">
         <p class="t-head">To do this month</p>
@@ -840,26 +840,27 @@ body.editing [contenteditable="true"] { outline: 2px dashed rgba(224, 66, 31, 0.
     <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
     <div class="head" style="width:880px">
         <p class="kicker reveal">Cost</p>
-        <h2 class="h2 reveal" style="--i:1">It costs only <span class="hl">a few dollars a month.</span></h2>
+        <h2 class="h2 reveal" style="--i:1">It costs about <span class="hl">$15 a month</span> when idle.</h2>
     </div>
     <div style="position:absolute; left:128px; top:420px; width:860px; display:flex; flex-direction:column; gap:16px">
-        <p class="label basil reveal" style="--i:2">Why it is cheap</p>
-        <p class="body strong reveal" style="font-weight:600; --i:2">Nothing sits idle. The warehouse only charges while it works.</p>
+        <p class="label basil reveal" style="--i:2">Biggest cost</p>
+        <p class="body strong reveal" style="font-weight:600; --i:2">The warehouse is public so my Mac can reach it. That needs 4 public addresses, about $14.60 a month. Making it private removes this cost.</p>
         <p class="label basil reveal" style="margin-top:24px; --i:3">Safety limits</p>
-        <p class="body strong reveal" style="font-weight:600; --i:3">The warehouse warns us at 4 RPU-hours a day and stops at 8. An AWS budget watches the total.</p>
-        <p class="label basil reveal" style="margin-top:24px; --i:4">After the course</p>
-        <p class="body strong reveal" style="font-weight:600; --i:4">Four commands delete everything.</p>
+        <p class="body strong reveal" style="font-weight:600; --i:3">The warehouse warns us at 4 RPU-hours a day and stops at 8. A $10 monthly budget watches the total.</p>
+        <p class="label basil reveal" style="margin-top:24px; --i:4">So far</p>
+        <p class="body strong reveal" style="font-weight:600; --i:4">$0.00 net spend this month. After the course, four commands delete everything.</p>
     </div>
     <div class="ticket tilt-r reveal" style="left:1060px; top:150px; width:732px; --i:2">
         <p class="t-head">Monthly bill (estimate)</p>
         <div class="tline"><span>Warehouse</span><span class="dots"></span><b>only when used</b></div>
         <p class="tfoot" style="text-align:left; margin:0 0 6px">about $0.03 for each minute it works</p>
-        <div class="tline"><span>Public address</span><span class="dots"></span><b>about $3.60</b></div>
-        <div class="tline"><span>Storage and images</span><span class="dots"></span><b>a few dollars</b></div>
-        <div class="tline"><span>Alerts, secrets, GitHub</span><span class="dots"></span><b>free</b></div>
+        <div class="tline"><span>Public addresses (4)</span><span class="dots"></span><b>$14.60</b></div>
+        <div class="tline"><span>Password store</span><span class="dots"></span><b>$0.40</b></div>
+        <div class="tline"><span>Storage and images</span><span class="dots"></span><b>about $0.35</b></div>
+        <div class="tline"><span>Alerts, GitHub, Google</span><span class="dots"></span><b>free</b></div>
         <div class="tline"><span>Airflow on my Mac</span><span class="dots"></span><b>free</b></div>
         <div class="tsep"></div>
-        <div class="tline ttotal"><span>Total</span><span class="dots"></span><b>a few dollars</b></div>
+        <div class="tline ttotal"><span>Total when idle</span><span class="dots"></span><b>about $15</b></div>
     </div>
 </section>
 
@@ -871,7 +872,7 @@ body.editing [contenteditable="true"] { outline: 2px dashed rgba(224, 66, 31, 0.
         <h2 class="h2 reveal" style="--i:1">Four steps to make it <span class="hl">ready for real use.</span></h2>
     </div>
     <div style="position:absolute; left:128px; top:420px; width:1664px; display:grid; grid-template-columns:1fr 1fr; gap:24px">
-        <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:2"><span class="pin-num">1</span><div><h3 class="h3">Move Airflow to a cloud server</h3><p class="body" style="margin-top:10px">AWS has not allowed a server for this new account yet. One Terraform setting turns it on, and the warehouse becomes private again.</p></div></div>
+        <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:2"><span class="pin-num">1</span><div><h3 class="h3">Move Airflow to a cloud server</h3><p class="body" style="margin-top:10px">AWS has not allowed a server for this new account yet. One Terraform setting turns it on, and the warehouse becomes private again. That also saves $14.60 a month.</p></div></div>
         <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:3"><span class="pin-num">2</span><div><h3 class="h3">Give dbt its own login</h3><p class="body" style="margin-top:10px">Today the pipeline uses the admin login. A login with fewer rights is safer.</p></div></div>
         <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:4"><span class="pin-num">3</span><div><h3 class="h3">Add a cost alarm</h3><p class="body" style="margin-top:10px">Limits and a budget protect us today. An alarm would warn us sooner.</p></div></div>
         <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:5"><span class="pin-num">4</span><div><h3 class="h3">Agree the money rules with finance</h3><p class="body" style="margin-top:10px">Who pays for discounts? What do payment fees cost? Both change the profit number.</p></div></div>
