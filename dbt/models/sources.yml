@@ -53,6 +53,30 @@ sources:
           - name: event_id
             data_tests: [not_null]
 
+      - name: courier_shifts_incentives
+        description: Every snapshot of the courier shifts incentives tracker, all cells as displayed.
+        columns:
+          - name: shift_id
+            data_tests: [not_null]
+
+      - name: marketing_campaigns_promos
+        description: Every snapshot of the marketing campaigns promos tracker, all cells as displayed.
+        columns:
+          - name: campaign_promo_id
+            data_tests: [not_null]
+
+      - name: restaurant_commission_contracts
+        description: Every snapshot of the restaurant commission contracts tracker, all cells as displayed.
+        columns:
+          - name: contract_id
+            data_tests: [not_null]
+
+      - name: support_refunds_disputes
+        description: Every snapshot of the support refunds disputes tracker, all cells as displayed.
+        columns:
+          - name: ticket_id
+            data_tests: [not_null]
+
       - name: driver_gps_pings
         description: >
           Restricted GPS receipts from the active file versions. Include each

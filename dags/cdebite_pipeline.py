@@ -13,6 +13,7 @@ from airflow.sdk import Param, TaskGroup, dag, task
 from airflow.timetables.interval import CronDataIntervalTimetable
 
 from cdebite.alerts import notify_failure
+from cdebite.extract_sheets import TRACKERS
 from cdebite.postgres_batch import WINDOW_TABLES
 from cdebite.profile_s3 import FEEDS
 from cdebite.schedule import plan_window
@@ -30,6 +31,12 @@ EXTRACT_FEED = (
     ' --start "$WINDOW_START" --end "$WINDOW_END"'
     ' --source-bucket "$CDEBITE_FEED_BUCKET"'
     ' --source-parameter "$CDEBITE_FEED_PARAMETER"'
+    ' --bucket "$CDEBITE_LAKE_BUCKET" --run-id "$AIRFLOW_CTX_DAG_RUN_ID"'
+)
+EXTRACT_SHEET = (
+    'python -m cdebite.extract_sheets --tracker "$TABLE"'
+    ' --start "$WINDOW_START" --end "$WINDOW_END"'
+    ' --parameter "$CDEBITE_SHEETS_PARAMETER"'
     ' --bucket "$CDEBITE_LAKE_BUCKET" --run-id "$AIRFLOW_CTX_DAG_RUN_ID"'
 )
 LOAD = (
@@ -92,6 +99,7 @@ def cdebite_pipeline():
     sources = {
         "supabase": (EXTRACT, sorted(WINDOW_TABLES)),
         "s3": (EXTRACT_FEED, sorted(FEEDS)),
+        "sheets": (EXTRACT_SHEET, sorted(TRACKERS)),
     }
     for source, (command, tables) in sources.items():
         with TaskGroup(source):

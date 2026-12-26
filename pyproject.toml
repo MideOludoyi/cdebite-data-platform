@@ -8,8 +8,10 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.35,<2",
+    "google-auth>=2.30,<3",
     "psycopg[binary]>=3.2,<4",
     "pyarrow>=21",
+    "requests>=2.32,<3",
 ]
 
 [project.optional-dependencies]

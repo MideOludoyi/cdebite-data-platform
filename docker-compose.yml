@@ -23,6 +23,7 @@ x-airflow-common: &airflow-common
     CDEBITE_SOURCE_CA_FILE: /opt/airflow/certs/supabase-prod-ca-2021.crt
     CDEBITE_FEED_BUCKET: cde-capstone-project
     CDEBITE_FEED_PARAMETER: /cdebite/source/s3-reader
+    CDEBITE_SHEETS_PARAMETER: /cdebite/source/sheets
     CDEBITE_LAKE_BUCKET: ${CDEBITE_LAKE_BUCKET:?Set it in .env}
     CDEBITE_WORKGROUP: cdebite
     CDEBITE_DATABASE: cdebite

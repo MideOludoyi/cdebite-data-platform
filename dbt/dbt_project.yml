@@ -19,3 +19,11 @@ models:
     marts:
       +schema: marts
       +materialized: table
+
+vars:
+  # Clock the courier shift tracker was typed in. Orders are stored in UTC. On
+  # 26 December, UTC placed 2,355 deliveries inside shifts and Lisbon 2,343.
+  shift_timezone: UTC
+  # Ticket statuses that mean money went back to the customer. On 26 December the
+  # tracker held only approved and pending tickets.
+  refunded_statuses: [approved]

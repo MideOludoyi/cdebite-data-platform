@@ -17,6 +17,13 @@ models:
           - accepted_values:
               arguments:
                 values: [placed, preparing, picked_up, delivered, cancelled]
+      - name: promo_code
+        description: Upper-cased code. Every code must exist in the marketing tracker.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_promotions')
+                field: promo_code
 
   - name: fct_orders
     description: >

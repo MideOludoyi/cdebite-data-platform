@@ -1,0 +1,99 @@
+version: 2
+
+models:
+  - name: stg_courier_shifts
+    description: Latest snapshot of courier shifts with typed times and rates.
+    columns:
+      - name: shift_id
+        data_tests: [not_null, unique]
+      - name: courier_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_couriers')
+                field: courier_id
+      - name: shift_start_local
+        data_tests: [not_null]
+      - name: shift_end_local
+        data_tests: [not_null]
+      - name: base_hourly_rate
+        data_tests: [not_null]
+
+  - name: stg_promotions
+    description: Latest snapshot of marketing offers.
+    columns:
+      - name: campaign_promo_id
+        data_tests: [not_null, unique]
+      - name: promo_code
+        data_tests: [not_null, unique]
+
+  - name: stg_commission_contracts
+    description: Latest snapshot of restaurant commission contracts.
+    columns:
+      - name: contract_id
+        data_tests: [not_null, unique]
+      - name: restaurant_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_restaurants')
+                field: restaurant_id
+      - name: commission_pct
+        data_tests: [not_null]
+
+  - name: stg_support_tickets
+    description: Latest snapshot of support tickets with cleaned order IDs.
+    columns:
+      - name: ticket_id
+        data_tests: [not_null, unique]
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+  - name: int_order_commission
+    description: The contract in force for each order on its Lisbon date.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+
+  - name: int_order_courier_cost
+    description: >
+      Courier pay per delivered order: pickup-to-delivery hours at the courier's
+      average rate, plus the shift bonus when the pickup falls inside a shift.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+
+  - name: int_order_refunds
+    description: Tickets and settled refund amounts per order.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+
+  - name: mart_order_economics
+    description: >
+      Contribution per order: commission and delivery revenue less discounts,
+      courier pay and refunds, with flags for missing contracts and shifts.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+
+  - name: mart_profitability_summary
+    description: Contribution by restaurant city and cuisine across delivered orders.
+
+  - name: mart_courier_shift_utilisation
+    description: Recorded shift pay, delivery time it covered and idle pay by city and vehicle.
+
+  - name: mart_promo_compliance
+    description: >
+      Promo orders checked against their campaign's target city, minimum
+      subtotal, dates and expected discount from the marketing tracker.
+    columns:
+      - name: promo_code
+        data_tests: [not_null, unique]
