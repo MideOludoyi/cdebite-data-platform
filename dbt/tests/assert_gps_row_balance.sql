@@ -1,7 +1,7 @@
--- Each source row must contribute to exactly one of the three totals.
+-- Each current receipt must contribute to exactly one of the three totals.
 with raw_input as (
     select count(*) as raw_rows
-    from {{ source('landing', 'driver_gps_pings') }}
+    from {{ ref('stg_gps_receipts') }}
 ),
 
 accepted as (

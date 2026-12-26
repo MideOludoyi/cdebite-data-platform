@@ -45,6 +45,14 @@ sources:
           - name: courier_id
             data_tests: [not_null]
 
+      - name: app_events
+        description: >
+          App events from each partition day's committed revisions. A later
+          revision of a day supersedes earlier ones.
+        columns:
+          - name: event_id
+            data_tests: [not_null]
+
       - name: driver_gps_pings
         description: >
           Restricted GPS receipts from the active file versions. Include each

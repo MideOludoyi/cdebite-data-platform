@@ -1,6 +1,11 @@
 version: 2
 
 models:
+  - name: stg_gps_receipts
+    description: >
+      Restricted. Every GPS receipt from the latest revision of each partition
+      day, so a late file replaces its day without duplicating receipts.
+
   - name: stg_gps_readings
     description: >
       Restricted view with one row per distinct set of observation values.
@@ -23,3 +28,28 @@ models:
         description: Latest receipt of this observation.
       - name: repeat_count
         description: Number of source rows beyond the first for this observation.
+
+  - name: stg_app_events
+    description: >
+      One row per app event from the latest revision of each day, with
+      normalised names and a JSON validity flag on the original properties.
+    columns:
+      - name: event_id
+        data_tests: [not_null, unique]
+      - name: event_name
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [app_opened, restaurant_viewed, item_added, checkout_started, order_placed]
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: has_valid_properties
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false

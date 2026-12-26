@@ -13,7 +13,7 @@ def local_sql(path):
     # Resolve just the dbt relation names. The SQL under test stays unchanged.
     sql = (DBT / path).read_text(encoding="utf-8")
     sql = sql.replace("{{ source('landing', 'driver_gps_pings') }}", "driver_gps_pings")
-    for name in ("stg_gps_readings", "int_gps_pings"):
+    for name in ("stg_gps_receipts", "stg_gps_readings", "int_gps_pings"):
         sql = sql.replace("{{ ref('" + name + "') }}", name)
     return sql
 
@@ -26,10 +26,12 @@ def db():
             create table driver_gps_pings (
                 ping_id text, courier_id text, order_id text, ping_timestamp integer,
                 received_at integer, latitude real, longitude real, speed_kmh real,
-                heading_deg real, accuracy_m real, courier_status text, battery_pct integer
+                heading_deg real, accuracy_m real, courier_status text, battery_pct integer,
+                _batch_id text default '20261001T000000Z_20261002T000000Z_r1'
             )
         """)
         for folder, model in (
+            ("staging", "stg_gps_receipts"),
             ("staging", "stg_gps_readings"),
             ("intermediate", "int_gps_pings"),
         ):
@@ -115,4 +117,23 @@ def test_synthetic_october_counts_reconcile(db):
         select count(*), count(distinct ping_id), sum(repeat_count), sum(source_row_count)
         from int_gps_pings
     """).fetchone() == (79_241, 79_241, 832, 80_073)
+    assert balance_failures(db) == []
+
+
+def test_a_later_revision_of_a_day_replaces_the_earlier_one(db):
+    add_receipts(db, [("A", 100, 104, 20), ("B", 100, 104, 20)])
+    revised = "20261001T000000Z_20261002T000000Z_r2"
+    db.executemany(
+        """insert into driver_gps_pings
+           (ping_id, ping_timestamp, received_at, speed_kmh, _batch_id)
+           values (?, ?, ?, ?, ?)""",
+        [
+            ("A", 100, 104, 20, revised),
+            ("B", 100, 104, 20, revised),
+            ("C", 100, 106, 20, revised),
+        ],
+    )
+    assert db.execute(
+        "select ping_id, repeat_count from int_gps_pings order by ping_id"
+    ).fetchall() == [("A", 0), ("B", 0), ("C", 0)]
     assert balance_failures(db) == []

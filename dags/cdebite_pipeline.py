@@ -14,6 +14,7 @@ from airflow.timetables.interval import CronDataIntervalTimetable
 
 from cdebite.alerts import notify_failure
 from cdebite.postgres_batch import WINDOW_TABLES
+from cdebite.profile_s3 import FEEDS
 from cdebite.schedule import plan_window
 
 # Compose supplies every setting through the container environment.
@@ -24,8 +25,15 @@ EXTRACT = (
     ' --schema "$CDEBITE_SOURCE_SCHEMA" --ca-file "$CDEBITE_SOURCE_CA_FILE"'
     ' --bucket "$CDEBITE_LAKE_BUCKET" --run-id "$AIRFLOW_CTX_DAG_RUN_ID"'
 )
+EXTRACT_FEED = (
+    'python -m cdebite.extract_s3 --feed "$TABLE"'
+    ' --start "$WINDOW_START" --end "$WINDOW_END"'
+    ' --source-bucket "$CDEBITE_FEED_BUCKET"'
+    ' --source-parameter "$CDEBITE_FEED_PARAMETER"'
+    ' --bucket "$CDEBITE_LAKE_BUCKET" --run-id "$AIRFLOW_CTX_DAG_RUN_ID"'
+)
 LOAD = (
-    'python -m cdebite.load_redshift --table "$TABLE"'
+    'python -m cdebite.load_redshift --source "$SOURCE" --table "$TABLE"'
     ' --start "$WINDOW_START" --end "$WINDOW_END"'
     ' --bucket "$CDEBITE_LAKE_BUCKET" --workgroup "$CDEBITE_WORKGROUP"'
     ' --database "$CDEBITE_DATABASE" --secret-arn "$CDEBITE_WAREHOUSE_SECRET_ARN"'
@@ -80,22 +88,28 @@ def cdebite_pipeline():
         bash_command="python -m cdebite.run_dbt build",
     )
 
-    with TaskGroup("supabase"):
-        for table in sorted(WINDOW_TABLES):
-            table_env = {**window_env, "TABLE": table}
-            extract = BashOperator(
-                task_id=f"extract_{table}",
-                bash_command=EXTRACT,
-                env=table_env,
-                append_env=True,
-            )
-            load = BashOperator(
-                task_id=f"load_{table}",
-                bash_command=LOAD,
-                env=table_env,
-                append_env=True,
-            )
-            extract >> load >> build
+    # Each source table gets an extract to the lake and a reconciled load.
+    sources = {
+        "supabase": (EXTRACT, sorted(WINDOW_TABLES)),
+        "s3": (EXTRACT_FEED, sorted(FEEDS)),
+    }
+    for source, (command, tables) in sources.items():
+        with TaskGroup(source):
+            for table in tables:
+                table_env = {**window_env, "SOURCE": source, "TABLE": table}
+                extract = BashOperator(
+                    task_id=f"extract_{table}",
+                    bash_command=command,
+                    env=table_env,
+                    append_env=True,
+                )
+                load = BashOperator(
+                    task_id=f"load_{table}",
+                    bash_command=LOAD,
+                    env=table_env,
+                    append_env=True,
+                )
+                extract >> load >> build
 
 
 cdebite_pipeline()

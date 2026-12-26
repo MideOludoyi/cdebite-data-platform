@@ -17,7 +17,7 @@ with readings as (
         max(received_at) as last_received_at,
         count(received_at) as receipt_time_count,
         count(*) as source_row_count
-    from {{ source('landing', 'driver_gps_pings') }}
+    from {{ ref('stg_gps_receipts') }}
     group by
         ping_id, courier_id, order_id, ping_timestamp, latitude, longitude,
         speed_kmh, heading_deg, accuracy_m, courier_status, battery_pct

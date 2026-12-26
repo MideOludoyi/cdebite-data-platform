@@ -14,18 +14,8 @@ models:
     +materialized: view
     staging:
       +schema: staging
-      # The GPS feed is not in Redshift yet. Enable these when it lands.
-      stg_gps_readings:
-        +enabled: false
     intermediate:
       +schema: intermediate
-      int_gps_pings:
-        +enabled: false
     marts:
       +schema: marts
       +materialized: table
-
-data_tests:
-  cdebite:
-    assert_gps_row_balance:
-      +enabled: false

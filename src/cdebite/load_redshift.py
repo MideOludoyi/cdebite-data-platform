@@ -9,13 +9,19 @@ from cdebite.extract_postgres import utc_time
 from cdebite.lake_batch import Batch, BatchConflict
 from cdebite.postgres_batch import WINDOW_TABLES
 from cdebite.postgres_source import safe_reason
+from cdebite.profile_s3 import FEEDS
 from cdebite.redshift_data import Warehouse, WarehouseError
-from cdebite.redshift_load import load_batch
+from cdebite.redshift_load import feed_batches, load_batch
+
+SOURCES = {"supabase": WINDOW_TABLES, "s3": FEEDS}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--table", required=True, choices=WINDOW_TABLES)
+    parser.add_argument("--source", default="supabase", choices=SOURCES)
+    parser.add_argument(
+        "--table", required=True, choices=sorted({*WINDOW_TABLES, *FEEDS})
+    )
     parser.add_argument(
         "--start", required=True, type=utc_time, help="Inclusive UTC window start"
     )
@@ -33,19 +39,22 @@ def main(argv=None):
     parser.add_argument("--region", default="eu-central-1")
     args = parser.parse_args(argv)
     try:
-        batch = Batch("supabase", args.table, args.start, args.end, args.revision)
+        if args.table not in SOURCES[args.source]:
+            raise ValueError(f"{args.source} has no table {args.table}")
+        batch = Batch(args.source, args.table, args.start, args.end, args.revision)
     except ValueError as error:
         parser.error(str(error))
 
     try:
         aws = boto3.Session(profile_name=args.profile, region_name=args.region)
-        result = load_batch(
-            aws.client("s3"),
-            args.bucket,
-            aws.client("redshift-data"),
-            Warehouse(args.workgroup, args.database, args.secret_arn),
-            batch,
-        )
+        s3, client = aws.client("s3"), aws.client("redshift-data")
+        warehouse = Warehouse(args.workgroup, args.database, args.secret_arn)
+        if args.source == "s3":
+            # Feeds commit one batch per partition day. Load each day's latest revision.
+            days = feed_batches(s3, args.bucket, args.table, args.start, args.end)
+            results = [load_batch(s3, args.bucket, client, warehouse, b) for b in days]
+        else:
+            result = load_batch(s3, args.bucket, client, warehouse, batch)
     except BatchConflict as error:
         raise SystemExit(f"Batch conflict: {error}") from None
     except WarehouseError as error:
@@ -53,6 +62,15 @@ def main(argv=None):
     except (BotoCoreError, ClientError) as error:
         raise SystemExit(f"AWS request failed: {safe_reason(error)}") from None
 
+    if args.source == "s3":
+        statuses = [r["status"] for r in results]
+        print(
+            f"feed={args.table} | days={len(results)} "
+            f"| loaded={statuses.count('loaded')} | reused={statuses.count('reused')} "
+            f"| manifest_rows={sum(r['manifest_rows'] for r in results)} "
+            f"| landing_rows={sum(r['landing_rows'] for r in results)}"
+        )
+        return
     staged = result["staged_rows"]
     print(
         f"status={result['status']} | batch_id={batch.batch_id} "

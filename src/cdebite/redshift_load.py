@@ -3,6 +3,7 @@
 import json
 import re
 from contextlib import closing
+from datetime import UTC, datetime
 
 from cdebite.lake_batch import (
     Batch,
@@ -33,8 +34,10 @@ IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
 
 def redshift_type(column: dict) -> str:
     parquet = column["parquet_type"]
-    if parquet == "string":
-        return f"varchar({TEXT_LENGTHS.get(column['source_type'], 4096)})"
+    if parquet in ("string", "large_string"):
+        # Feed files mark free text as large_string, which may hold JSON documents.
+        default = 65535 if parquet == "large_string" else 4096
+        return f"varchar({TEXT_LENGTHS.get(column['source_type'], default)})"
     if decimal := re.fullmatch(r"decimal128\((\d+), (\d+)\)", parquet):
         return f"decimal({decimal[1]}, {decimal[2]})"
     if parquet in REDSHIFT_TYPES:
@@ -191,6 +194,35 @@ def read_ledger(client, warehouse: Warehouse, batch: Batch, name: str):
     ledger = fetch(client, described, 0)
     ((landing_rows,),) = fetch(client, described, 1)
     return (ledger[0] if ledger else None), landing_rows
+
+
+BATCH_ID = re.compile(r"(\d{8}T\d{6}Z)_(\d{8}T\d{6}Z)_r(\d+)")
+
+
+def feed_batches(s3, bucket: str, feed: str, start, end) -> list[Batch]:
+    """Return the latest committed revision of each feed day starting in [start, end)."""
+    prefix = f"manifests/ingestion/s3/{feed}/batch_id="
+    request = {"Bucket": bucket, "Prefix": prefix, "MaxKeys": 1000}
+    latest = {}
+    while True:
+        page = s3.list_objects_v2(**request)
+        for item in page.get("Contents", []):
+            batch_id = item["Key"].removeprefix(prefix).removesuffix(".json")
+            if (match := BATCH_ID.fullmatch(batch_id)) is None:
+                continue
+            first, last = (
+                datetime.strptime(value, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+                for value in match.groups()[:2]
+            )
+            if start <= first < end:
+                latest[first, last] = max(latest.get((first, last), 0), int(match[3]))
+        if not page.get("IsTruncated"):
+            break
+        request["ContinuationToken"] = page["NextContinuationToken"]
+    return [
+        Batch("s3", feed, first, last, revision)
+        for (first, last), revision in sorted(latest.items())
+    ]
 
 
 def load_batch(s3, bucket: str, client, warehouse: Warehouse, batch: Batch) -> dict:
