@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CDEBite Data Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* ===========================================
+   THEME
+   A kitchen order ticket on warm paper.
+   Change these variables to change the whole deck.
+   =========================================== */
+:root {
+    --stage-bg: #e3d9c8;
+    --slide-bg: #F6F0E4;
+    --paper: #F6F0E4;
+    --ticket: #FFFDF8;
+    --ink: #1E1A16;
+    --muted: #5E554B;
+    --tomato: #E0421F;       /* large text, bars, pins */
+    --tomato-dark: #B8341A;  /* small text in red */
+    --basil: #2F6B4F;
+    --basil-soft: #8FBFA6;
+    --line: rgba(30, 26, 22, 0.18);
+    --font-display: 'Bricolage Grotesque', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE (viewport-base.css, in full)
+   Slides are authored at 1920×1080 and scaled as a whole.
+   =========================================== */
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    transform-origin: 0 0;
+    background: var(--slide-bg, #fff);
+}
+.slide {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--slide-bg, #fff);
+}
+.slide.active,
+.slide.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+}
+img,
+video,
+canvas,
+svg {
+    max-width: 100%;
+    max-height: 100%;
+}
+.deck-controls {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 1000;
+}
+@media print {
+    html,
+    body {
+        width: 1920px;
+        height: auto;
+        overflow: visible;
+        background: #fff;
+    }
+    .deck-viewport {
+        position: static;
+        overflow: visible;
+        background: #fff;
+    }
+    .deck-stage {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        background: none;
+    }
+    .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+    }
+    .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+    .deck-controls {
+        display: none !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+}
+
+/* Print and PDF: one 1920×1080 page per slide, every element in its final state */
+@page { size: 1920px 1080px; margin: 0; }
+@media print {
+    .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .fill, .route path { animation: none !important; opacity: 1 !important; }
+    .progress, .edit-toggle, .edit-hotzone { display: none !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ===========================================
+   SLIDE SURFACES
+   Paper is the default. .ink is the dark kitchen pass. .tomato is the warning slide.
+   =========================================== */
+.slide {
+    font-family: var(--font-display);
+    color: var(--ink);
+    background:
+        radial-gradient(circle at 8% 92%, rgba(224, 66, 31, 0.08) 0, transparent 36%),
+        radial-gradient(circle at 92% 6%, rgba(47, 107, 79, 0.08) 0, transparent 32%),
+        var(--paper);
+}
+.slide.ink {
+    color: var(--paper);
+    background:
+        radial-gradient(circle at 85% 85%, rgba(224, 66, 31, 0.22) 0, transparent 40%),
+        radial-gradient(circle at 10% 10%, rgba(47, 107, 79, 0.25) 0, transparent 36%),
+        var(--ink);
+}
+.slide.tomato {
+    color: var(--paper);
+    background:
+        radial-gradient(circle at 90% 10%, rgba(255, 253, 248, 0.10) 0, transparent 40%),
+        #C2381A;
+}
+
+/* ===========================================
+   DECK CHROME
+   Brand on the left, page number on the right (filled by JavaScript).
+   =========================================== */
+.chrome {
+    position: absolute;
+    top: 64px;
+    left: 128px;
+    right: 128px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--basil);
+}
+.chrome .brand { display: inline-flex; gap: 14px; align-items: center; }
+.chrome .brand i { width: 16px; height: 16px; border-radius: 50%; background: var(--tomato); display: inline-block; }
+.chrome .pg { color: var(--muted); font-weight: 400; }
+.ink .chrome { color: var(--basil-soft); }
+.ink .chrome .pg { color: #B9AF9F; }
+.tomato .chrome, .tomato .chrome .pg { color: #FCE5DC; }
+.tomato .chrome .brand i { background: var(--paper); }
+
+/* ===========================================
+   TYPE
+   One display face (Bricolage Grotesque) and one ticket face (JetBrains Mono).
+   =========================================== */
+.head { position: absolute; left: 128px; top: 168px; width: 1664px; }
+.kicker {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--tomato-dark);
+    margin-bottom: 18px;
+}
+.ink .kicker { color: #FF8A68; }
+.tomato .kicker { color: #FFE1D6; }
+.h2 { font-size: 72px; font-weight: 800; line-height: 1.04; letter-spacing: -0.025em; }
+h1, h2, .h3 { text-wrap: balance; }
+.h2 .hl { color: var(--tomato); }
+.ink .h2 .hl { color: #FF8A68; }
+.tomato .h2 .hl { color: var(--ink); }
+.h3 { font-size: 34px; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; }
+.lead { font-size: 32px; line-height: 1.4; color: var(--muted); }
+.body { font-size: 28px; line-height: 1.4; color: var(--muted); }
+.small { font-size: 24px; line-height: 1.4; color: var(--muted); }
+.ink .lead, .ink .body { color: #D5CCBE; }
+.label {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--tomato-dark);
+}
+.label.basil { color: var(--basil); }
+.strong { color: var(--ink); font-weight: 700; }
+
+/* ===========================================
+   TICKETS
+   White order tickets with a torn bottom edge, dotted leaders and dashed rules.
+   Tilt uses the `rotate` property so it combines with the reveal transform.
+   =========================================== */
+.ticket {
+    position: absolute;
+    background: var(--ticket);
+    padding: 44px 44px 56px;
+    box-shadow: 0 28px 56px rgba(30, 26, 22, 0.12);
+    color: var(--ink);
+}
+.ticket::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -18px;
+    height: 18px;
+    background: radial-gradient(circle at 12px 0, var(--ticket) 12px, transparent 13px) 0 0 / 24px 18px repeat-x;
+}
+.tilt-r { rotate: 1.5deg; }
+.tilt-l { rotate: -1.5deg; }
+.t-head {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    text-align: center;
+    padding-bottom: 18px;
+    border-bottom: 2px dashed var(--ink);
+    margin-bottom: 14px;
+}
+.tline {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 26px;
+    line-height: 1.3;
+    padding: 9px 0;
+}
+.tline .dots { flex: 1; border-bottom: 2px dotted rgba(30, 26, 22, 0.35); transform: translateY(-6px); }
+.tline b { font-weight: 700; white-space: nowrap; }
+.tline.tight { padding: 5px 0; font-size: 24px; }
+.tgroup { font-family: var(--font-mono); font-size: 22px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--basil); padding: 12px 0 4px; }
+.tsep { border-top: 2px dashed var(--ink); margin: 14px 0; }
+.ttotal { color: var(--tomato-dark); font-size: 32px; font-weight: 700; }
+.tfoot { font-family: var(--font-mono); font-size: 22px; color: var(--muted); text-align: center; margin-top: 14px; }
+
+/* ===========================================
+   CARDS, STAMPS AND PINS
+   =========================================== */
+.stub {
+    background: rgba(255, 253, 248, 0.8);
+    border: 2px dashed rgba(30, 26, 22, 0.22);
+    border-radius: 10px;
+    padding: 32px;
+}
+.card {
+    background: var(--ticket);
+    border-radius: 10px;
+    padding: 28px 32px;
+    box-shadow: 0 12px 28px rgba(30, 26, 22, 0.08);
+}
+.next {
+    position: absolute;
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 12px;
+    padding: 50px 40px 34px;
+}
+.next .stamp {
+    position: absolute;
+    top: -22px;
+    left: 32px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 24px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--tomato-dark);
+    background: var(--paper);
+    border: 3px solid var(--tomato);
+    padding: 6px 16px;
+    rotate: -3deg;
+}
+.next p { font-size: 30px; line-height: 1.4; color: var(--paper); }
+.pin-num {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 56px;
+    border-radius: 50%;
+    background: var(--tomato);
+    color: var(--ticket);
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pin-num.basil { background: var(--basil); }
+.check { width: 44px; height: 44px; flex: 0 0 44px; margin-top: 2px; }
+
+/* ===========================================
+   BARS
+   A track with one or two fills. Fills grow in when the slide opens.
+   =========================================== */
+.bar-label { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; font-size: 30px; font-weight: 700; }
+.bar-label .v { font-family: var(--font-mono); font-size: 26px; font-weight: 700; white-space: nowrap; }
+.track { height: 36px; background: rgba(30, 26, 22, 0.08); border-radius: 18px; overflow: hidden; display: flex; margin-top: 12px; }
+.fill { height: 100%; transform-origin: left center; }
+.bar-note { font-size: 24px; line-height: 1.4; color: var(--muted); margin-top: 10px; }
+
+/* ===========================================
+   ANIMATION
+   One staggered entrance per slide. Set --i on an element to delay it.
+   =========================================== */
+.reveal {
+    opacity: 0;
+    transform: translateY(28px);
+    transition: opacity 0.7s var(--ease-out-expo), transform 0.7s var(--ease-out-expo);
+    transition-delay: calc(var(--i, 0) * 90ms);
+}
+.slide.visible .reveal { opacity: 1; transform: none; }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.slide.visible .fill { animation: grow 1s var(--ease-out-expo) 0.35s both; }
+@keyframes draw { from { stroke-dashoffset: 600; opacity: 0; } to { stroke-dashoffset: 0; opacity: 1; } }
+.route path { fill: none; stroke: var(--tomato); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 18; }
+.slide.visible .route path { animation: draw 1.4s var(--ease-out-expo) 0.25s both; }
+
+/* ===========================================
+   TITLE SLIDE
+   =========================================== */
+.title-tag { position: absolute; top: 96px; left: 128px; display: inline-flex; gap: 16px; align-items: center; font-family: var(--font-mono); font-size: 24px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--basil); }
+.title-tag i { width: 18px; height: 18px; border-radius: 50%; background: var(--tomato); display: inline-block; }
+.title-h1 { position: absolute; top: 300px; left: 128px; width: 1020px; font-weight: 800; font-size: 136px; line-height: 0.96; letter-spacing: -0.03em; }
+.title-h1 span { color: var(--tomato); }
+.title-sub { position: absolute; top: 640px; left: 128px; width: 900px; font-size: 38px; line-height: 1.35; color: var(--muted); }
+.title-by { position: absolute; bottom: 96px; left: 128px; font-family: var(--font-mono); font-size: 26px; }
+.map-pin { position: absolute; width: 34px; height: 34px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+
+/* ===========================================
+   PRESENTATION CHROME OUTSIDE THE STAGE
+   Progress bar and the inline-editing toggle.
+   =========================================== */
+.progress { position: fixed; left: 0; bottom: 0; height: 4px; background: var(--tomato); width: 0; transition: width 0.4s var(--ease-out-expo); z-index: 1000; }
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle {
+    position: fixed; top: 16px; left: 16px; z-index: 10001;
+    font: 700 14px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase;
+    background: var(--ink); color: var(--paper); border: 0; border-radius: 6px; padding: 10px 14px; cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+}
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+.edit-toggle.active { background: var(--tomato); }
+body.editing [contenteditable="true"] { outline: 2px dashed rgba(224, 66, 31, 0.5); outline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="edit-hotzone" aria-hidden="true"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)">Edit</button>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- === SLIDE 1: TITLE === -->
+<section class="slide" data-title="Title">
+    <svg class="route" viewBox="0 0 1920 1080" width="1920" height="1080" style="position:absolute; inset:0" aria-hidden="true"><path d="M1127 200 C 1180 240, 1200 300, 1270 318"/></svg>
+    <div class="map-pin reveal" style="left:1110px; top:168px; background:var(--basil); --i:2" aria-hidden="true"></div>
+    <div class="map-pin reveal" style="left:1256px; top:300px; background:var(--tomato); --i:3" aria-hidden="true"></div>
+    <p class="title-tag reveal"><i></i>CDEBite · Data platform</p>
+    <h1 class="title-h1 reveal" style="--i:1">One clear view of <span>every order.</span></h1>
+    <p class="title-sub reveal" style="--i:2">We bring all our data into one place, check it, and use it to make better choices.</p>
+    <p class="title-by reveal" style="--i:3">Mayowa · December 2026</p>
+    <div class="ticket tilt-r reveal" style="left:1300px; top:250px; width:500px; --i:3">
+        <p class="t-head">October 2026</p>
+        <div class="tline"><span>Data sources</span><span class="dots"></span><b>12</b></div>
+        <div class="tline"><span>Orders</span><span class="dots"></span><b>15,500</b></div>
+        <div class="tline"><span>Checks passed</span><span class="dots"></span><b>148/148</b></div>
+        <div class="tsep"></div>
+        <div class="tline ttotal"><span>Kept per order</span><span class="dots"></span><b>€9.38</b></div>
+    </div>
+</section>
+
+<!-- === SLIDE 2: IN SHORT === -->
+<section class="slide" data-title="In short">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">In short</p>
+        <h2 class="h2 reveal" style="--i:1">The data now works, and it shows <span class="hl">three things to fix.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:430px; width:880px; display:flex; flex-direction:column; gap:32px">
+        <p class="label basil reveal" style="--i:2">What works now</p>
+        <div class="reveal" style="display:flex; gap:24px; --i:2"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">All 12 data sources load into one place every night.</p></div>
+        <div class="reveal" style="display:flex; gap:24px; --i:3"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">Every number is checked. 148 of 148 checks pass.</p></div>
+        <div class="reveal" style="display:flex; gap:24px; --i:4"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">If a step breaks, it tries again and sends an email.</p></div>
+        <div class="reveal" style="display:flex; gap:24px; --i:5"><svg class="check" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#2F6B4F"/><path d="M13 22.5l6 6 12-13" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="lead strong" style="font-weight:600">It costs only a few dollars a month to run.</p></div>
+    </div>
+    <div class="ticket tilt-r reveal" style="left:1100px; top:420px; width:692px; --i:3">
+        <p class="t-head">To do this month</p>
+        <div style="display:flex; gap:20px; padding:12px 0"><span class="label" style="font-size:28px">1</span><p class="body strong" style="font-size:30px; font-weight:600">Let customers try to pay again before we cancel an order.</p></div>
+        <div style="display:flex; gap:20px; padding:12px 0"><span class="label" style="font-size:28px">2</span><p class="body strong" style="font-size:30px; font-weight:600">Make checkout follow the promo rules.</p></div>
+        <div style="display:flex; gap:20px; padding:12px 0"><span class="label" style="font-size:28px">3</span><p class="body strong" style="font-size:30px; font-weight:600">Check the courier shift sheet against payroll.</p></div>
+    </div>
+</section>
+
+<!-- === SLIDE 3: THE PROBLEM === -->
+<section class="slide" data-title="The problem">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">The problem</p>
+        <h2 class="h2 reveal" style="--i:1">Our data lived in three places that <span class="hl">did not talk to each other.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:420px; width:1664px; display:flex; gap:32px">
+        <div class="stub reveal" style="flex:1; display:flex; flex-direction:column; gap:12px; --i:2">
+            <p class="label basil">Place 1</p>
+            <h3 class="h3">The app database</h3>
+            <p class="body">Six tables: orders, payments, items in each order, users, restaurants and couriers.</p>
+            <p class="label" style="color:var(--muted); font-weight:400">Supabase</p>
+        </div>
+        <div class="stub reveal" style="flex:1; display:flex; flex-direction:column; gap:12px; --i:3">
+            <p class="label basil">Place 2</p>
+            <h3 class="h3">Data files in S3</h3>
+            <p class="body">App clicks and courier GPS points. One file for each day.</p>
+            <p class="label" style="color:var(--muted); font-weight:400">62 files for October</p>
+        </div>
+        <div class="stub reveal" style="flex:1; display:flex; flex-direction:column; gap:12px; --i:4">
+            <p class="label basil">Place 3</p>
+            <h3 class="h3">Google Sheets</h3>
+            <p class="body">Four sheets that staff type by hand: shifts, promos, contracts and refunds.</p>
+            <p class="label" style="color:var(--muted); font-weight:400">4 private sheets</p>
+        </div>
+    </div>
+    <p class="reveal" style="position:absolute; left:128px; top:772px; font-size:30px; font-weight:700; --i:5">So we could not answer simple questions:</p>
+    <div style="position:absolute; left:128px; top:830px; width:1664px; display:flex; gap:32px">
+        <p class="card reveal" style="flex:1; border-left:8px solid var(--tomato); font-size:30px; font-weight:700; line-height:1.3; --i:5">How much do we keep from each order?</p>
+        <p class="card reveal" style="flex:1; border-left:8px solid var(--tomato); font-size:30px; font-weight:700; line-height:1.3; --i:6">Why are deliveries slow?</p>
+        <p class="card reveal" style="flex:1; border-left:8px solid var(--tomato); font-size:30px; font-weight:700; line-height:1.3; --i:7">Do promos bring customers back?</p>
+    </div>
+</section>
+
+<!-- === SLIDE 4: MESSY DATA === -->
+<section class="slide" data-title="Messy data">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">The data was messy</p>
+        <h2 class="h2 reveal" style="--i:1">Real data has mistakes. <span class="hl">Clear rules fix them.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:400px; width:1664px; display:grid; grid-template-columns:1fr 1fr; gap:24px">
+        <div class="card reveal" style="display:flex; gap:24px; align-items:flex-start; --i:2">
+            <div style="flex:1"><p class="label">Problem</p><p class="body strong" style="margin-top:8px">One sheet name had a spelling mistake.</p></div>
+            <svg width="40" height="40" viewBox="0 0 40 40" style="margin-top:40px" aria-hidden="true"><path d="M4 20h28M22 10l10 10-10 10" fill="none" stroke="#E0421F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div style="flex:1"><p class="label basil">Fix</p><p class="body" style="margin-top:8px">The code maps it to the right name.</p></div>
+        </div>
+        <div class="card reveal" style="display:flex; gap:24px; align-items:flex-start; --i:3">
+            <div style="flex:1"><p class="label">Problem</p><p class="body strong" style="margin-top:8px">Order IDs in 220 refund tickets used capital letters, some with a “#”.</p></div>
+            <svg width="40" height="40" viewBox="0 0 40 40" style="margin-top:40px" aria-hidden="true"><path d="M4 20h28M22 10l10 10-10 10" fill="none" stroke="#E0421F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div style="flex:1"><p class="label basil">Fix</p><p class="body" style="margin-top:8px">We clean them. All 662 tickets now match an order.</p></div>
+        </div>
+        <div class="card reveal" style="display:flex; gap:24px; align-items:flex-start; --i:4">
+            <div style="flex:1"><p class="label">Problem</p><p class="body strong" style="margin-top:8px">Some times had one digit for the hour, like 9:05.</p></div>
+            <svg width="40" height="40" viewBox="0 0 40 40" style="margin-top:40px" aria-hidden="true"><path d="M4 20h28M22 10l10 10-10 10" fill="none" stroke="#E0421F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div style="flex:1"><p class="label basil">Fix</p><p class="body" style="margin-top:8px">We read 9:05 and 09:05 the same way.</p></div>
+        </div>
+        <div class="card reveal" style="display:flex; gap:24px; align-items:flex-start; --i:5">
+            <div style="flex:1"><p class="label">Problem</p><p class="body strong" style="margin-top:8px">832 GPS points arrived more than once.</p></div>
+            <svg width="40" height="40" viewBox="0 0 40 40" style="margin-top:40px" aria-hidden="true"><path d="M4 20h28M22 10l10 10-10 10" fill="none" stroke="#E0421F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div style="flex:1"><p class="label basil">Fix</p><p class="body" style="margin-top:8px">We keep one copy, and the totals still add up.</p></div>
+        </div>
+    </div>
+    <p class="small reveal" style="position:absolute; left:128px; top:880px; width:1664px; --i:6">The raw store always keeps the original data. The rules only change the clean copy, so we can always check them.</p>
+</section>
+
+<!-- === SLIDE 5: WHAT I BUILT === -->
+<section class="slide" data-title="What I built">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">What I built</p>
+        <h2 class="h2 reveal" style="--i:1">Every night, the data takes <span class="hl">one path into one place.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:400px; width:1664px; display:flex; align-items:stretch">
+        <div class="stub reveal" style="width:290px; padding:28px 24px; display:flex; flex-direction:column; gap:12px; --i:2">
+            <span class="pin-num basil">1</span><h3 class="h3" style="font-size:30px">Sources</h3><p class="small">The app database, S3 files and Google Sheets.</p>
+        </div>
+        <div style="flex:1; display:flex; align-items:center" aria-hidden="true"><svg width="54" height="20" viewBox="0 0 54 20"><path d="M2 10h38" stroke="#E0421F" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round"/><path d="M40 3l10 7-10 7z" fill="#E0421F"/></svg></div>
+        <div class="stub reveal" style="width:290px; padding:28px 24px; display:flex; flex-direction:column; gap:12px; --i:3">
+            <span class="pin-num">2</span><h3 class="h3" style="font-size:30px">Raw store</h3><p class="small">S3 data lake. We save a copy of each night. It never changes.</p>
+        </div>
+        <div style="flex:1; display:flex; align-items:center" aria-hidden="true"><svg width="54" height="20" viewBox="0 0 54 20"><path d="M2 10h38" stroke="#E0421F" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round"/><path d="M40 3l10 7-10 7z" fill="#E0421F"/></svg></div>
+        <div class="stub reveal" style="width:290px; padding:28px 24px; display:flex; flex-direction:column; gap:12px; --i:4">
+            <span class="pin-num">3</span><h3 class="h3" style="font-size:30px">Warehouse</h3><p class="small">Redshift: one big database for reports. Data goes in only if the counts match.</p>
+        </div>
+        <div style="flex:1; display:flex; align-items:center" aria-hidden="true"><svg width="54" height="20" viewBox="0 0 54 20"><path d="M2 10h38" stroke="#E0421F" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round"/><path d="M40 3l10 7-10 7z" fill="#E0421F"/></svg></div>
+        <div class="stub reveal" style="width:290px; padding:28px 24px; display:flex; flex-direction:column; gap:12px; --i:5">
+            <span class="pin-num">4</span><h3 class="h3" style="font-size:30px">Clean and join</h3><p class="small">dbt turns raw rows into 35 tables and runs 113 tests.</p>
+        </div>
+        <div style="flex:1; display:flex; align-items:center" aria-hidden="true"><svg width="54" height="20" viewBox="0 0 54 20"><path d="M2 10h38" stroke="#E0421F" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round"/><path d="M40 3l10 7-10 7z" fill="#E0421F"/></svg></div>
+        <div class="reveal" style="width:290px; padding:28px 24px; display:flex; flex-direction:column; gap:12px; background:var(--ink); border-radius:10px; --i:6">
+            <span class="pin-num">5</span><h3 class="h3" style="font-size:30px; color:var(--paper)">Answers</h3><p class="small" style="color:#D5CCBE">Reports on money, delivery, payments and promos.</p>
+        </div>
+    </div>
+    <div class="card reveal" style="position:absolute; left:128px; top:780px; width:1664px; display:flex; gap:0; padding:24px 0; --i:7">
+        <div style="flex:1; padding:0 32px"><p class="label basil">Airflow</p><p class="small" style="margin-top:6px">Runs every step at midnight (UTC), on my Mac for now. If a step fails, it tries again, then emails.</p></div>
+        <div style="flex:1; padding:0 32px; border-left:2px dashed var(--line)"><p class="label basil">Terraform</p><p class="small" style="margin-top:6px">Builds every cloud part from code, so it is easy to rebuild or delete.</p></div>
+        <div style="flex:1; padding:0 32px; border-left:2px dashed var(--line)"><p class="label basil">GitHub Actions</p><p class="small" style="margin-top:6px">Tests every change, then ships the code as one Docker image.</p></div>
+    </div>
+</section>
+
+<!-- === SLIDE 6: ONE ORDER'S JOURNEY === -->
+<section class="slide" data-title="One order's journey">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">One order’s journey</p>
+        <h2 class="h2 reveal" style="--i:1">How one order becomes <span class="hl">a number we can trust.</span></h2>
+    </div>
+    <svg class="route" viewBox="0 0 1920 1080" width="1920" height="1080" style="position:absolute; inset:0" aria-hidden="true"><path d="M288 470 C 400 420, 512 520, 624 470 S 848 420, 960 470 S 1184 520, 1296 470 S 1520 420, 1632 470"/></svg>
+    <span class="pin-num basil reveal" style="position:absolute; left:256px; top:442px; --i:2">1</span>
+    <span class="pin-num reveal" style="position:absolute; left:592px; top:442px; --i:3">2</span>
+    <span class="pin-num reveal" style="position:absolute; left:928px; top:442px; --i:4">3</span>
+    <span class="pin-num reveal" style="position:absolute; left:1264px; top:442px; --i:5">4</span>
+    <span class="pin-num reveal" style="position:absolute; left:1600px; top:442px; --i:6">5</span>
+    <div class="reveal" style="position:absolute; left:138px; top:540px; width:300px; text-align:center; --i:2"><h3 class="h3">Ordered</h3><p class="small" style="margin-top:10px">A customer orders food in the app.</p></div>
+    <div class="reveal" style="position:absolute; left:474px; top:540px; width:300px; text-align:center; --i:3"><h3 class="h3">Saved</h3><p class="small" style="margin-top:10px">That night, we copy it to the raw store. The copy never changes.</p></div>
+    <div class="reveal" style="position:absolute; left:810px; top:540px; width:300px; text-align:center; --i:4"><h3 class="h3">Loaded</h3><p class="small" style="margin-top:10px">It goes into the warehouse only if all the counts match.</p></div>
+    <div class="reveal" style="position:absolute; left:1146px; top:540px; width:300px; text-align:center; --i:5"><h3 class="h3">Joined</h3><p class="small" style="margin-top:10px">We add its payment, items, GPS, contract, courier pay and refund.</p></div>
+    <div class="reveal" style="position:absolute; left:1482px; top:540px; width:300px; text-align:center; --i:6"><h3 class="h3">Answered</h3><p class="small" style="margin-top:10px">Now we can see how much money we kept from it.</p></div>
+    <div class="card reveal" style="position:absolute; left:128px; top:800px; width:1664px; border-left:8px solid var(--basil); padding:28px 40px; --i:7">
+        <p class="lead strong" style="font-weight:600">Run the same night again, and nothing is counted twice.</p>
+        <p class="small" style="margin-top:6px">Each night’s data has a fixed name, so the system knows when it is already saved.</p>
+    </div>
+</section>
+
+<!-- === SLIDE 7: CHECKS === -->
+<section class="slide" data-title="Checks">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head" style="width:940px">
+        <p class="kicker reveal">Checks</p>
+        <h2 class="h2 reveal" style="--i:1">Every number is checked <span class="hl">before anyone sees it.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:430px; width:940px">
+        <p class="reveal" style="font-size:168px; font-weight:800; line-height:1; letter-spacing:-0.04em; color:var(--tomato); --i:2">148<span style="color:var(--ink)">/148</span></p>
+        <p class="lead reveal" style="margin-top:16px; --i:3">All 148 steps passed: 35 tables were built and 113 tests passed.</p>
+        <div class="reveal" style="margin-top:36px; display:flex; flex-direction:column; gap:18px; --i:4">
+            <p class="body strong" style="font-weight:600">• Counts must match at every step, or the load stops.</p>
+            <p class="body strong" style="font-weight:600">• Running a night again does not create copies.</p>
+            <p class="body strong" style="font-weight:600">• GPS: 80,073 points in = 79,241 kept + 832 repeats.</p>
+        </div>
+    </div>
+    <div class="ticket tilt-r reveal" style="left:1150px; top:150px; width:642px; padding:36px 40px 48px; --i:3">
+        <p class="t-head">Rows loaded · October</p>
+        <p class="tgroup">App database</p>
+        <div class="tline tight"><span>Orders</span><span class="dots"></span><b>15,500</b></div>
+        <div class="tline tight"><span>Items in orders</span><span class="dots"></span><b>38,754</b></div>
+        <div class="tline tight"><span>Payments</span><span class="dots"></span><b>17,327</b></div>
+        <div class="tline tight"><span>Users</span><span class="dots"></span><b>2,000</b></div>
+        <div class="tline tight"><span>Restaurants</span><span class="dots"></span><b>120</b></div>
+        <div class="tline tight"><span>Couriers</span><span class="dots"></span><b>150</b></div>
+        <p class="tgroup">S3 files</p>
+        <div class="tline tight"><span>App events</span><span class="dots"></span><b>77,490</b></div>
+        <div class="tline tight"><span>GPS points</span><span class="dots"></span><b>80,073</b></div>
+        <p class="tgroup">Google Sheets</p>
+        <div class="tline tight"><span>Shift rows</span><span class="dots"></span><b>3,472</b></div>
+        <div class="tline tight"><span>Promos</span><span class="dots"></span><b>5</b></div>
+        <div class="tline tight"><span>Contracts</span><span class="dots"></span><b>240</b></div>
+        <div class="tline tight"><span>Refund tickets</span><span class="dots"></span><b>662</b></div>
+    </div>
+</section>
+
+<!-- === SLIDE 8: WHEN THINGS BREAK === -->
+<section class="slide" data-title="When things break">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">When things break</p>
+        <h2 class="h2 reveal" style="--i:1">When something breaks, it tries again, <span class="hl">tells us and recovers.</span></h2>
+    </div>
+    <img class="reveal" src="evidence/airflow-runs.png" alt="Airflow run list for 26 December 2026: nine runs, six successful and three failed" style="position:absolute; left:128px; top:410px; width:960px; height:367px; object-fit:contain; border-radius:10px; box-shadow:0 16px 36px rgba(30,26,22,0.18); --i:2">
+    <img class="reveal" src="evidence/failure-alert.png" alt="Email alert: CDEBite task failed: cdebite_pipeline.dbt_build, run feeds_backfill_1, attempt 3" style="position:absolute; left:128px; top:795px; width:960px; height:137px; object-fit:contain; border-radius:10px; background:#fff; box-shadow:0 12px 28px rgba(30,26,22,0.12); --i:3">
+    <div style="position:absolute; left:1136px; top:410px; width:656px; display:flex; flex-direction:column; gap:28px">
+        <div class="reveal" style="border-left:6px solid var(--tomato); padding-left:24px; --i:3">
+            <p class="body strong" style="font-weight:700">AWS refused a request during a load.</p>
+            <p class="small" style="margin-top:6px">Airflow tried again. It kept the 28 days already saved and loaded the last 3. Later, a SQL mistake stopped the reports and sent the email shown here.</p>
+        </div>
+        <div class="reveal" style="border-left:6px solid var(--tomato); padding-left:24px; --i:4">
+            <p class="body strong" style="font-weight:700">The Google Sheets were not shared yet.</p>
+            <p class="small" style="margin-top:6px">The error said “permission denied”. We shared them, and the next run worked.</p>
+        </div>
+        <div class="reveal" style="border-left:6px solid var(--tomato); padding-left:24px; --i:5">
+            <p class="body strong" style="font-weight:700">I broke one run on purpose.</p>
+            <p class="small" style="margin-top:6px">It tried 3 times, held back the next steps and sent an email. The fixed run reused all saved data.</p>
+        </div>
+    </div>
+</section>
+
+<!-- === SLIDE 9: SECTION BREAK === -->
+<section class="slide ink" data-title="What October tells us">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <p class="kicker reveal" style="position:absolute; left:128px; top:260px">Part 2 · What we learned</p>
+    <h2 class="reveal" style="position:absolute; left:128px; top:310px; width:1400px; font-size:120px; font-weight:800; line-height:1; letter-spacing:-0.03em; --i:1">What October’s data <span style="color:#FF8A68">tells us.</span></h2>
+    <p class="lead reveal" style="position:absolute; left:128px; top:590px; width:1200px; --i:2">Each finding ends with one clear thing to do.</p>
+    <div style="position:absolute; left:128px; top:720px; display:flex; gap:96px">
+        <div class="reveal" style="--i:3"><p style="font-size:72px; font-weight:800; color:var(--paper)">15,500</p><p class="lead">orders placed</p></div>
+        <div class="reveal" style="--i:4"><p style="font-size:72px; font-weight:800; color:var(--paper)">12,402</p><p class="lead">delivered</p></div>
+        <div class="reveal" style="--i:5"><p style="font-size:72px; font-weight:800; color:var(--paper)">4 cities</p><p class="lead">Lisbon, Porto, Braga, Coimbra</p></div>
+    </div>
+</section>
+
+<!-- === SLIDE 10: MONEY === -->
+<section class="slide" data-title="Money">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head" style="width:880px">
+        <p class="kicker reveal">Money</p>
+        <h2 class="h2 reveal" style="--i:1">We keep <span class="hl">€9.38</span> from each delivered order.</h2>
+    </div>
+    <div style="position:absolute; left:128px; top:410px; width:860px">
+        <p class="lead reveal" style="--i:2">In October we kept <b class="strong">€116,349</b> from 12,402 delivered orders.</p>
+        <p class="label basil reveal" style="margin-top:36px; --i:3">Kept per order, by city</p>
+        <div class="reveal" style="margin-top:16px; display:flex; flex-direction:column; gap:18px; --i:3">
+            <div style="display:flex; align-items:center; gap:20px"><span class="label" style="width:150px; color:var(--ink)">Braga</span><div class="track" style="margin:0; width:480px; background:transparent"><div class="fill" style="width:468px; background:var(--basil); border-radius:18px"></div></div><b style="font-family:var(--font-mono); font-size:26px">€9.75</b></div>
+            <div style="display:flex; align-items:center; gap:20px"><span class="label" style="width:150px; color:var(--ink)">Coimbra</span><div class="track" style="margin:0; width:480px; background:transparent"><div class="fill" style="width:461px; background:var(--basil); border-radius:18px"></div></div><b style="font-family:var(--font-mono); font-size:26px">€9.61</b></div>
+            <div style="display:flex; align-items:center; gap:20px"><span class="label" style="width:150px; color:var(--ink)">Porto</span><div class="track" style="margin:0; width:480px; background:transparent"><div class="fill" style="width:456px; background:var(--basil); border-radius:18px"></div></div><b style="font-family:var(--font-mono); font-size:26px">€9.50</b></div>
+            <div style="display:flex; align-items:center; gap:20px"><span class="label" style="width:150px; color:var(--ink)">Lisbon</span><div class="track" style="margin:0; width:480px; background:transparent"><div class="fill" style="width:423px; background:var(--tomato); border-radius:18px"></div></div><b style="font-family:var(--font-mono); font-size:26px; color:var(--tomato-dark); white-space:nowrap">€8.82 lowest</b></div>
+        </div>
+        <p class="lead strong reveal" style="margin-top:36px; font-weight:700; --i:4">1,861 orders (15%) lost money.</p>
+    </div>
+    <div class="ticket tilt-r reveal" style="left:1060px; top:150px; width:732px; --i:2">
+        <p class="t-head">Average delivered order</p>
+        <div class="tline"><span>Commission from restaurant</span><span class="dots"></span><b>€14.90</b></div>
+        <div class="tline"><span>Delivery fee</span><span class="dots"></span><b>+ €3.49</b></div>
+        <div class="tline"><span>Discount</span><span class="dots"></span><b>− €1.68</b></div>
+        <div class="tline"><span>Courier time</span><span class="dots"></span><b>− €6.23</b></div>
+        <div class="tline"><span>Refunds</span><span class="dots"></span><b>− €1.10</b></div>
+        <div class="tsep"></div>
+        <div class="tline ttotal"><span>We keep</span><span class="dots"></span><b>€9.38</b></div>
+        <p class="tfoot">October 2026 · 12,402 delivered orders</p>
+    </div>
+    <div class="next reveal" style="left:1060px; top:770px; width:732px; --i:5">
+        <span class="stamp">Do next</span>
+        <p>Check Lisbon’s commission rates and why refunds happen. Cold food is the top reason (175 of 662 tickets).</p>
+    </div>
+</section>
+
+<!-- === SLIDE 11: PAYMENTS === -->
+<section class="slide" data-title="Payments">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">Payments</p>
+        <h2 class="h2 reveal" style="--i:1">Every cancelled order was <span class="hl">a payment that failed.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:410px; width:620px">
+        <p class="reveal" style="font-size:180px; font-weight:800; line-height:1; letter-spacing:-0.04em; color:var(--tomato); --i:2">1,098</p>
+        <p class="lead reveal" style="margin-top:20px; --i:3">orders were cancelled in October. None of them were paid. That is 7.1% of all orders.</p>
+    </div>
+    <div style="position:absolute; left:840px; top:420px; width:952px">
+        <div class="reveal" style="--i:3">
+            <div class="bar-label"><span>Payment tries that fail</span><span class="v">about 1 in 6</span></div>
+            <div class="track"><div class="fill" style="width:17%; background:var(--tomato)"></div></div>
+            <p class="bar-note">The same for every way to pay: 16.6% (card) to 17.2% (wallet).</p>
+        </div>
+        <div class="reveal" style="margin-top:36px; --i:4">
+            <div class="bar-label"><span>Failed payments saved by trying again</span><span class="v">about 9 in 10</span></div>
+            <div class="track"><div class="fill" style="width:90.7%; background:var(--basil)"></div><div class="fill" style="width:3.4%; background:var(--basil-soft)"></div></div>
+            <p class="bar-note">From 90.7% (card) to 94.1% (bank transfer).</p>
+        </div>
+    </div>
+    <div class="next reveal" style="left:840px; top:770px; width:952px; --i:5">
+        <span class="stamp">Do next</span>
+        <p>Before we cancel an order, let the customer try to pay again, maybe in another way. Each saved order is worth about €9.38.</p>
+    </div>
+</section>
+
+<!-- === SLIDE 12: DELIVERY === -->
+<section class="slide" data-title="Delivery">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">Delivery</p>
+        <h2 class="h2 reveal" style="--i:1">The courier ride, not the kitchen, <span class="hl">takes the most time.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:420px; width:1000px">
+        <div class="reveal" style="--i:2">
+            <div class="bar-label"><span>Kitchen: making the food</span><span class="v">16.6–18.7 min</span></div>
+            <div class="track" style="height:48px; border-radius:10px"><div class="fill" style="width:332px; background:var(--ink)"></div><div class="fill" style="width:42px; background:#9A9186"></div></div>
+            <p class="bar-note">It depends on the city.</p>
+        </div>
+        <div class="reveal" style="margin-top:32px; --i:3">
+            <div class="bar-label"><span>Courier ride to the customer</span><span class="v">about 25 min</span></div>
+            <div class="track" style="height:48px; border-radius:10px"><div class="fill" style="width:500px; background:var(--tomato)"></div></div>
+            <p class="bar-note">About the same in every city.</p>
+        </div>
+        <div class="reveal" style="position:relative; margin-top:20px; height:34px; --i:3" aria-hidden="true">
+            <span class="label" style="position:absolute; left:0; color:var(--muted); font-weight:400">0</span>
+            <span class="label" style="position:absolute; left:186px; color:var(--muted); font-weight:400">10</span>
+            <span class="label" style="position:absolute; left:386px; color:var(--muted); font-weight:400">20</span>
+            <span class="label" style="position:absolute; left:586px; color:var(--muted); font-weight:400">30</span>
+            <span class="label" style="position:absolute; left:786px; color:var(--muted); font-weight:400">40</span>
+            <span class="label" style="position:absolute; left:900px; color:var(--muted); font-weight:400">50 min</span>
+        </div>
+    </div>
+    <div style="position:absolute; left:1192px; top:420px; width:600px; display:flex; flex-direction:column; gap:22px">
+        <p class="body strong reveal" style="font-weight:600; --i:3">• The total stays at 47.0 to 48.6 minutes at every hour, busy or quiet.</p>
+        <p class="body strong reveal" style="font-weight:600; --i:4">• Lisbon is fastest (46.7 min). Porto is slowest (48.8 min).</p>
+        <p class="body strong reveal" style="font-weight:600; --i:5">• Tacos are slowest (49.0 min) and get cancelled most (8.4%).</p>
+    </div>
+    <div class="next reveal" style="left:128px; top:820px; width:1664px; --i:6">
+        <span class="stamp">Do next</span>
+        <p>Improve courier routes and the handover at the restaurant. More couriers at busy times will not help much.</p>
+    </div>
+</section>
+
+<!-- === SLIDE 13: COURIER SHIFTS (WARNING) === -->
+<section class="slide tomato" data-title="Courier shifts">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">Courier shifts</p>
+        <h2 class="h2 reveal" style="--i:1">The courier shift sheet <span class="hl">does not match real work.</span></h2>
+    </div>
+    <div class="ticket tilt-l reveal" style="left:128px; top:410px; width:517px; --i:2">
+        <p style="font-size:120px; font-weight:800; line-height:1; letter-spacing:-0.03em">19%</p>
+        <p class="body" style="margin-top:12px">of deliveries happen inside a shift that is in the sheet.</p>
+    </div>
+    <div class="ticket reveal" style="left:701px; top:410px; width:517px; --i:3">
+        <p style="font-size:120px; font-weight:800; line-height:1; letter-spacing:-0.03em">€292k</p>
+        <p class="body" style="margin-top:12px">of shift pay is written in the sheet.</p>
+    </div>
+    <div class="ticket tilt-r reveal" style="left:1274px; top:410px; width:517px; --i:4">
+        <p style="font-size:120px; font-weight:800; line-height:1; letter-spacing:-0.03em; color:var(--tomato-dark)">€14k</p>
+        <p class="body" style="margin-top:12px">of that paid time was spent delivering. That is only 3–6%.</p>
+    </div>
+    <div class="next reveal" style="left:128px; top:810px; width:1664px; --i:5">
+        <span class="stamp">Do next</span>
+        <p>Check the sheet against payroll first. If the sheet is right, we pay about €278k for time with no deliveries. That would be more than the €116k we kept from orders in October.</p>
+    </div>
+</section>
+
+<!-- === SLIDE 14: PROMOS === -->
+<section class="slide" data-title="Promos">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">Promos</p>
+        <h2 class="h2 reveal" style="--i:1">Checkout does not <span class="hl">follow the promo rules.</span></h2>
+    </div>
+    <div class="ticket tilt-l reveal" style="left:128px; top:420px; width:1000px; --i:2">
+        <p class="t-head">Promo rules vs. real orders</p>
+        <div class="tline" style="font-family:var(--font-display); font-size:28px; padding:14px 0"><span style="font-weight:600">Code for one city only</span><span class="dots"></span><b style="color:var(--tomato-dark)">1,901 used in another city</b></div>
+        <div class="tline" style="font-family:var(--font-display); font-size:28px; padding:14px 0"><span style="font-weight:600">€12 minimum order</span><span class="dots"></span><b style="color:var(--tomato-dark)">about 125 orders below it</b></div>
+        <div class="tline" style="font-family:var(--font-display); font-size:28px; padding:14px 0"><span style="font-weight:600">“€5 off” codes</span><span class="dots"></span><b style="color:var(--tomato-dark)">gave more than €5</b></div>
+        <div class="tline" style="font-family:var(--font-display); font-size:28px; padding:14px 0"><span style="font-weight:600">“15% off” codes</span><span class="dots"></span><b style="color:var(--tomato-dark)">gave less than 15%</b></div>
+    </div>
+    <div style="position:absolute; left:1192px; top:420px; width:600px">
+        <p class="label basil reveal" style="--i:3">Do promos bring people back?</p>
+        <p class="body strong reveal" style="margin-top:12px; font-size:30px; font-weight:600; --i:3">Not really. 85–89% of promo orders were followed by another order. Without a code: 87.1%.</p>
+        <p class="small reveal" style="margin-top:20px; --i:4">5 promos ran from 26 September to 16 November. Each needed a €12 minimum order.</p>
+    </div>
+    <div class="next reveal" style="left:1192px; top:760px; width:600px; --i:5">
+        <span class="stamp">Do next</span>
+        <p>Make checkout check the promo rules. Then test which promos really work.</p>
+    </div>
+</section>
+
+<!-- === SLIDE 15: BLIND SPOTS === -->
+<section class="slide" data-title="Blind spots">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">Blind spots</p>
+        <h2 class="h2 reveal" style="--i:1">What the data <span class="hl">cannot tell us yet.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:420px; width:1664px; display:flex; gap:32px">
+        <div class="stub reveal" style="flex:1; display:flex; flex-direction:column; gap:12px; --i:2">
+            <p class="label">Blind spot 1</p>
+            <h3 class="h3">Where people give up</h3>
+            <p class="body">The app only records visits that end in an order. All 15,500 did.</p>
+            <div style="border-top:2px dashed var(--line); margin:8px 0"></div>
+            <p class="label basil">Fix</p>
+            <p class="body strong" style="font-weight:600">Record visits that end without an order.</p>
+        </div>
+        <div class="stub reveal" style="flex:1; display:flex; flex-direction:column; gap:12px; --i:3">
+            <p class="label">Blind spot 2</p>
+            <h3 class="h3">Our true profit</h3>
+            <p class="body">We do not know payment fees. We assume CDEBite pays for discounts.</p>
+            <div style="border-top:2px dashed var(--line); margin:8px 0"></div>
+            <p class="label basil">Fix</p>
+            <p class="body strong" style="font-weight:600">Ask finance to confirm both.</p>
+        </div>
+        <div class="stub reveal" style="flex:1; display:flex; flex-direction:column; gap:12px; --i:4">
+            <p class="label">Blind spot 3</p>
+            <h3 class="h3">Changes over time</h3>
+            <p class="body">We have only one month of data: October 2026.</p>
+            <div style="border-top:2px dashed var(--line); margin:8px 0"></div>
+            <p class="label basil">Fix</p>
+            <p class="body strong" style="font-weight:600">Keep the nightly runs going. History will grow.</p>
+        </div>
+    </div>
+</section>
+
+<!-- === SLIDE 16: COST === -->
+<section class="slide" data-title="Cost">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head" style="width:880px">
+        <p class="kicker reveal">Cost</p>
+        <h2 class="h2 reveal" style="--i:1">It costs only <span class="hl">a few dollars a month.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:420px; width:860px; display:flex; flex-direction:column; gap:16px">
+        <p class="label basil reveal" style="--i:2">Why it is cheap</p>
+        <p class="body strong reveal" style="font-weight:600; --i:2">Nothing sits idle. The warehouse only charges while it works.</p>
+        <p class="label basil reveal" style="margin-top:24px; --i:3">Safety limits</p>
+        <p class="body strong reveal" style="font-weight:600; --i:3">The warehouse warns us at 4 RPU-hours a day and stops at 8. An AWS budget watches the total.</p>
+        <p class="label basil reveal" style="margin-top:24px; --i:4">After the course</p>
+        <p class="body strong reveal" style="font-weight:600; --i:4">Four commands delete everything.</p>
+    </div>
+    <div class="ticket tilt-r reveal" style="left:1060px; top:150px; width:732px; --i:2">
+        <p class="t-head">Monthly bill (estimate)</p>
+        <div class="tline"><span>Warehouse</span><span class="dots"></span><b>only when used</b></div>
+        <p class="tfoot" style="text-align:left; margin:0 0 6px">about $0.03 for each minute it works</p>
+        <div class="tline"><span>Public address</span><span class="dots"></span><b>about $3.60</b></div>
+        <div class="tline"><span>Storage and images</span><span class="dots"></span><b>a few dollars</b></div>
+        <div class="tline"><span>Alerts, secrets, GitHub</span><span class="dots"></span><b>free</b></div>
+        <div class="tline"><span>Airflow on my Mac</span><span class="dots"></span><b>free</b></div>
+        <div class="tsep"></div>
+        <div class="tline ttotal"><span>Total</span><span class="dots"></span><b>a few dollars</b></div>
+    </div>
+</section>
+
+<!-- === SLIDE 17: NEXT STEPS === -->
+<section class="slide" data-title="Next steps">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">Next steps</p>
+        <h2 class="h2 reveal" style="--i:1">Four steps to make it <span class="hl">ready for real use.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:420px; width:1664px; display:grid; grid-template-columns:1fr 1fr; gap:24px">
+        <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:2"><span class="pin-num">1</span><div><h3 class="h3">Move Airflow to a cloud server</h3><p class="body" style="margin-top:10px">AWS has not allowed a server for this new account yet. One Terraform setting turns it on, and the warehouse becomes private again.</p></div></div>
+        <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:3"><span class="pin-num">2</span><div><h3 class="h3">Give dbt its own login</h3><p class="body" style="margin-top:10px">Today the pipeline uses the admin login. A login with fewer rights is safer.</p></div></div>
+        <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:4"><span class="pin-num">3</span><div><h3 class="h3">Add a cost alarm</h3><p class="body" style="margin-top:10px">Limits and a budget protect us today. An alarm would warn us sooner.</p></div></div>
+        <div class="card reveal" style="display:flex; gap:24px; padding:32px; --i:5"><span class="pin-num">4</span><div><h3 class="h3">Agree the money rules with finance</h3><p class="body" style="margin-top:10px">Who pays for discounts? What do payment fees cost? Both change the profit number.</p></div></div>
+    </div>
+</section>
+
+<!-- === SLIDE 18: DECISIONS === -->
+<section class="slide ink" data-title="Decisions">
+    <div class="chrome"><span class="brand"><i></i>CDEBite · Data platform</span><span class="pg"></span></div>
+    <div class="head">
+        <p class="kicker reveal">Decisions</p>
+        <h2 class="h2 reveal" style="--i:1">Three decisions <span class="hl">for this month.</span></h2>
+    </div>
+    <div style="position:absolute; left:128px; top:380px; width:1664px; display:flex; flex-direction:column; gap:24px">
+        <div class="reveal" style="display:flex; gap:40px; border-top:2px dashed rgba(246,240,228,0.25); padding-top:24px; --i:2">
+            <p style="font-family:var(--font-mono); font-size:56px; font-weight:700; color:#FF8A68; width:60px; line-height:1">1</p>
+            <div><h3 class="h3" style="font-size:40px">Let customers try to pay again before we cancel.</h3><p class="body" style="margin-top:6px">1,098 orders were cancelled in October. Every one was a failed payment.</p></div>
+        </div>
+        <div class="reveal" style="display:flex; gap:40px; border-top:2px dashed rgba(246,240,228,0.25); padding-top:24px; --i:3">
+            <p style="font-family:var(--font-mono); font-size:56px; font-weight:700; color:#FF8A68; width:60px; line-height:1">2</p>
+            <div><h3 class="h3" style="font-size:40px">Make checkout follow the promo rules.</h3><p class="body" style="margin-top:6px">1,901 orders used a city code in the wrong city.</p></div>
+        </div>
+        <div class="reveal" style="display:flex; gap:40px; border-top:2px dashed rgba(246,240,228,0.25); padding-top:24px; --i:4">
+            <p style="font-family:var(--font-mono); font-size:56px; font-weight:700; color:#FF8A68; width:60px; line-height:1">3</p>
+            <div><h3 class="h3" style="font-size:40px">Check the courier shift sheet against payroll.</h3><p class="body" style="margin-top:6px">The sheet shows €292k of shift pay but only €14k of delivery time.</p></div>
+        </div>
+    </div>
+    <p class="reveal" style="position:absolute; left:128px; top:900px; font-family:var(--font-mono); font-size:24px; color:#D5CCBE; --i:5">All code and proof: <a href="https://github.com/MideOludoyi/cdebite-data-platform" style="color:#FF8A68">github.com/MideOludoyi/cdebite-data-platform</a> · Thank you</p>
+</section>
+
+</main>
+</div>
+<div class="progress" id="progress"></div>
+
+<script>
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Fixed 1920×1080 stage, keyboard, wheel and swipe navigation,
+   page numbers, a progress bar and #N deep links (for example #10).
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = [...document.querySelectorAll('.slide')];
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.current = 0;
+        this.lastWheel = 0;
+        this.fillPageNumbers();
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.setupWheelNav();
+        this.setupTouchNav();
+        const fromHash = parseInt(location.hash.slice(1), 10);
+        this.showSlide(Number.isFinite(fromHash) ? fromHash - 1 : 0);
+    }
+
+    fillPageNumbers() {
+        const total = String(this.slides.length).padStart(2, '0');
+        this.slides.forEach((slide, i) => {
+            const pg = slide.querySelector('.pg');
+            if (pg) pg.textContent = `${String(i + 1).padStart(2, '0')} / ${total}`;
+        });
+    }
+
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            this.stage.style.transform = `translate(${(innerWidth - 1920 * f) / 2}px, ${(innerHeight - 1080 * f) / 2}px) scale(${f})`;
+        };
+        scale();
+        addEventListener('resize', scale);
+    }
+
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => {
+            if (e.target.isContentEditable) return;
+            if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.showSlide(this.current + 1); }
+            if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.showSlide(this.current - 1); }
+            if (e.key === 'Home') this.showSlide(0);
+            if (e.key === 'End') this.showSlide(this.slides.length - 1);
+        });
+    }
+
+    setupWheelNav() {
+        addEventListener('wheel', (e) => {
+            if (document.body.classList.contains('editing')) return;
+            const now = Date.now();
+            if (now - this.lastWheel < 700 || Math.abs(e.deltaY) < 20) return;
+            this.lastWheel = now;
+            this.showSlide(this.current + (e.deltaY > 0 ? 1 : -1));
+        }, { passive: true });
+    }
+
+    setupTouchNav() {
+        let startX = 0, startY = 0;
+        addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
+        addEventListener('touchend', (e) => {
+            const dx = e.changedTouches[0].clientX - startX;
+            const dy = e.changedTouches[0].clientY - startY;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) this.showSlide(this.current + (dx < 0 ? 1 : -1));
+        }, { passive: true });
+    }
+
+    showSlide(index) {
+        this.current = Math.max(0, Math.min(index, this.slides.length - 1));
+        this.slides.forEach((slide, i) => {
+            slide.classList.toggle('active', i === this.current);
+            slide.classList.toggle('visible', i === this.current);
+        });
+        this.progress.style.width = `${((this.current + 1) / this.slides.length) * 100}%`;
+        history.replaceState(null, '', `#${this.current + 1}`);
+    }
+}
+
+/* ===========================================
+   INLINE EDITING
+   Hover the top-left corner or press E. Click any text to change it.
+   Edits are kept in this browser. Ctrl+S (Cmd+S) saves a copy of the file.
+   =========================================== */
+class InlineEditor {
+    constructor() {
+        this.isActive = false;
+        this.storageKey = 'cdebite-presentation-edits-v1';
+        this.toggle = document.getElementById('editToggle');
+        this.restore();
+    }
+
+    targets() {
+        return [...document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide .tline > span:not(.dots), .slide .tline > b, .slide .stamp, .slide .label')];
+    }
+
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        document.body.classList.toggle('editing', this.isActive);
+        this.toggle.classList.toggle('active', this.isActive);
+        this.toggle.textContent = this.isActive ? 'Done' : 'Edit';
+        this.targets().forEach((el) => { el.contentEditable = this.isActive ? 'true' : 'false'; });
+        if (!this.isActive) this.save();
+    }
+
+    save() {
+        try { localStorage.setItem(this.storageKey, JSON.stringify(this.targets().map((el) => el.innerHTML))); } catch (e) { /* storage may be blocked */ }
+    }
+
+    restore() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(this.storageKey) || 'null');
+            const els = this.targets();
+            if (Array.isArray(saved) && saved.length === els.length) els.forEach((el, i) => { el.innerHTML = saved[i]; });
+        } catch (e) { /* ignore unreadable storage */ }
+    }
+
+    download() {
+        this.save();
+        const copy = document.documentElement.cloneNode(true);
+        copy.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
+        copy.querySelector('body').classList.remove('editing');
+        copy.querySelectorAll('.slide').forEach((el) => el.classList.remove('active', 'visible'));
+        const blob = new Blob(['<!DOCTYPE html>\n' + copy.outerHTML], { type: 'text/html' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'cdebite-presentation.html';
+        link.click();
+        URL.revokeObjectURL(link.href);
+    }
+}
+
+const deck = new SlidePresentation();
+const editor = new InlineEditor();
+
+/* Edit toggle: hover the top-left corner (400 ms grace), click, or press E */
+const hotzone = document.querySelector('.edit-hotzone');
+const editToggle = document.getElementById('editToggle');
+let hideTimeout = null;
+const hideSoon = () => { hideTimeout = setTimeout(() => { if (!editor.isActive) editToggle.classList.remove('show'); }, 400); };
+hotzone.addEventListener('mouseenter', () => { clearTimeout(hideTimeout); editToggle.classList.add('show'); });
+hotzone.addEventListener('mouseleave', hideSoon);
+editToggle.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+editToggle.addEventListener('mouseleave', hideSoon);
+hotzone.addEventListener('click', () => editor.toggleEditMode());
+editToggle.addEventListener('click', () => editor.toggleEditMode());
+document.addEventListener('keydown', (e) => {
+    if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable && !e.metaKey && !e.ctrlKey) editor.toggleEditMode();
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); editor.download(); }
+});
+</script>
+</body>
+</html>

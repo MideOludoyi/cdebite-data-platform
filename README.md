@@ -4,6 +4,8 @@ CDEBite is an on-demand food delivery platform in Lisbon, Porto, Braga and Coimb
 
 **What runs today.** Airflow extracts all twelve source tables into a private S3 Parquet lake, loads them into Redshift Serverless with reconciled counts and an audit ledger, and rebuilds 35 dbt models guarded by 113 tests (148 checks, all passing). One Docker image carries the pipeline code, DAG and dbt project. GitHub Actions lints and tests every push and publishes the image to Amazon ECR from `main` through OIDC. Terraform manages the AWS and Google Cloud resources, with remote state in S3.
 
+**Management presentation:** [PDF](docs/cdebite-presentation.pdf) (18 slides) · [HTML version](docs/cdebite-presentation.html) (download it and open it in a browser; use the arrow keys to move between slides).
+
 [Architecture](#architecture) · [Tools](#choice-of-tools-and-technology) · [Structure](#project-structure) · [Guarantees](#pipeline-guarantees) · [Models](#warehouse-models) · [Run it](#run-it-locally) · [Evidence](#evidence) · [Insights](#insights-and-recommendations) · [Costs](#costs-and-cleanup)
 
 ## Architecture
