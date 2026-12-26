@@ -48,7 +48,7 @@ flowchart LR
 | Transform | dbt builds `analytics_staging` views (cleaned, deduplicated, current version), `analytics_intermediate` views (order-grain summaries) and `analytics_marts` tables (facts, dimensions and business marts). |
 | Orchestrate | `cdebite_pipeline` runs daily at 00:00 UTC with 26 tasks: a window, an extract and load per table, then `dbt build`. |
 
-**Target production design.** The original plan ran the same Compose stack on one EC2 instance inside the project VPC, with a private warehouse reachable only from that host. AWS declined instance launches for this new account in December 2026, so Terraform keeps the runner behind `enable_runner = false` and the stack runs on the operator's Mac. Setting the variable to `true` restores the EC2 design.
+**Target production design.** The original plan ran the same Compose stack on one EC2 instance inside the project VPC, with a private warehouse reachable only from that host. AWS declined instance launches for this new account in December 2026, so Terraform keeps the runner behind `enable_runner = false` and the stack runs on my Mac. Setting the variable to `true` restores the EC2 design.
 
 [![Target production design with an EC2 runner](docs/cdebite-architecture.jpg)](docs/cdebite-architecture.jpg)
 
@@ -144,7 +144,7 @@ docker compose exec airflow-scheduler airflow dags trigger cdebite_pipeline \
   -c '{"start": "2026-10-01T00:00:00Z", "end": "2026-11-02T00:00:00Z"}'
 ```
 
-The UI is at `http://localhost:8080`, bound to this machine only. Containers assume the least-privilege runner role through the operator's SSO session, so an expired session shows as `TokenRetrievalError` until `aws sso login` is repeated.
+The UI is at `http://localhost:8080`, bound to this machine only. Containers assume the least-privilege runner role through your SSO session, so an expired session shows as `TokenRetrievalError` until `aws sso login` is repeated.
 
 Run the checks that CI runs, after `python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]" -c constraints-dev.txt` and a separate `.venv-dbt` from `dbt/requirements.txt`:
 
@@ -191,12 +191,12 @@ October 2026, 15,500 orders, 12,402 delivered.
 
 - Raw customer data, GPS coordinates and credentials never enter Git, the image or logs. Marts carry no names, emails, phone numbers or coordinates.
 - The runner role can list and conditionally write lake prefixes, read three named parameters and the warehouse secret, run Data API statements and publish alerts. A test confirmed it is refused `ListBuckets`.
-- The warehouse endpoint is public but its security group admits one operator `/32` on port 5439, and Redshift requires TLS. Removing `operator_cidr` and applying makes it private again.
+- The warehouse endpoint is public but its security group admits only my Mac's public address (`/32`) on port 5439, and Redshift requires TLS. Removing `operator_cidr` and applying makes it private again.
 - Git history uses a GitHub noreply address, and a full-history scan found no account IDs, keys or spreadsheet IDs.
 
 ## Costs and cleanup
 
-The platform is billed by use in `eu-central-1`. Redshift Serverless charges while queries run (a 60-second minimum at 4 RPUs is about USD 0.03). The warehouse's public IPv4 address costs about USD 0.005 per hour. Storage for a few hundred MB of lake data, the warehouse, the managed secret and commit-tagged ECR images of about 0.8 GB each adds a few dollars a month. The SSM Standard parameters, SNS, IAM, GitHub Actions for a public repository and the Google project cost nothing. Local Airflow runs on the operator's machine.
+The platform is billed by use in `eu-central-1`. Redshift Serverless charges while queries run (a 60-second minimum at 4 RPUs is about USD 0.03). The warehouse's public IPv4 address costs about USD 0.005 per hour. Storage for a few hundred MB of lake data, the warehouse, the managed secret and commit-tagged ECR images of about 0.8 GB each adds a few dollars a month. The SSM Standard parameters, SNS, IAM, GitHub Actions for a public repository and the Google project cost nothing. Local Airflow runs on my Mac at no cloud cost.
 
 After the course:
 
