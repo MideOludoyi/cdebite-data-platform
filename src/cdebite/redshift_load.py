@@ -14,6 +14,48 @@ from cdebite.lake_batch import (
 )
 from cdebite.redshift_data import Warehouse, WarehouseError, fetch, run
 
+# Text lengths follow the source type. COPY fails loudly on a longer value.
+TEXT_LENGTHS = {"uuid": 36, "USER-DEFINED": 256, "json": 65535, "jsonb": 65535}
+REDSHIFT_TYPES = {
+    "int16": "smallint",
+    "int32": "integer",
+    "int64": "bigint",
+    "bool": "boolean",
+    "float": "real",
+    "double": "double precision",
+    "date32[day]": "date",
+    # Parquet UTC instants load into timestamp columns that hold UTC.
+    "timestamp[us, tz=UTC]": "timestamp",
+    "timestamp[us]": "timestamp",
+}
+IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
+
+
+def redshift_type(column: dict) -> str:
+    parquet = column["parquet_type"]
+    if parquet == "string":
+        return f"varchar({TEXT_LENGTHS.get(column['source_type'], 4096)})"
+    if decimal := re.fullmatch(r"decimal128\((\d+), (\d+)\)", parquet):
+        return f"decimal({decimal[1]}, {decimal[2]})"
+    if parquet in REDSHIFT_TYPES:
+        return REDSHIFT_TYPES[parquet]
+    raise ValueError(f"No Redshift type for {column['name']} ({parquet})")
+
+
+def landing_tables(table: str, columns: list[dict]) -> list[str]:
+    """Create the COPY template and landing table from the manifest's recorded schema."""
+    names = [table, *(column["name"] for column in columns)]
+    if not all(IDENTIFIER.fullmatch(name) for name in names):
+        raise ValueError(f"Unsafe table or column name in {table}")
+    fields = ", ".join(f'"{c["name"]}" {redshift_type(c)}' for c in columns)
+    return [
+        f"create table if not exists copy_stage.{table} ({fields})",
+        (
+            f"create table if not exists landing.{table} ({fields}, "
+            "_batch_id varchar(64) not null, _loaded_at timestamp not null)"
+        ),
+    ]
+
 
 def literal(value) -> str:
     """Quote a value for SQL. BatchExecuteStatement accepts no bind parameters."""
@@ -162,6 +204,9 @@ def load_batch(s3, bucket: str, client, warehouse: Warehouse, batch: Batch) -> d
     )["ChecksumSHA256"]
     name = f"{batch.table}-{batch.batch_id.lower()}"
     counts = {"manifest_rows": manifest["rows"], "staged_rows": None}
+    if "columns" in manifest:
+        tables = landing_tables(batch.table, manifest["columns"])
+        run(client, warehouse, tables, f"tables-{name}")
 
     recorded, landing_rows = read_ledger(client, warehouse, batch, f"check-{name}")
     if recorded is not None:

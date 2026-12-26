@@ -13,8 +13,17 @@ from psycopg import sql
 from cdebite.lake_batch import Batch, sha256_base64
 from cdebite.postgres_source import SourceError
 
-# The key breaks ties between rows updated at the same instant.
-WINDOW_TABLES = {"orders": ("order_id", "updated_at")}
+# Key and change column per table. The key breaks ties between rows changed at
+# the same instant. Couriers and order lines have no update time, so their
+# windows select newly created rows.
+WINDOW_TABLES = {
+    "couriers": ("courier_id", "created_at"),
+    "order_items": ("order_item_id", "created_at"),
+    "orders": ("order_id", "updated_at"),
+    "payments": ("payment_id", "updated_at"),
+    "restaurants": ("restaurant_id", "updated_at"),
+    "users": ("user_id", "updated_at"),
+}
 CHUNK_ROWS = 5_000
 
 # Types PostgreSQL returns as values Arrow stores without conversion.

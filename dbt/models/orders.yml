@@ -28,6 +28,27 @@ models:
       - name: order_date
         description: Lisbon calendar date of placement.
         data_tests: [not_null]
+      - name: user_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: user_id
+      - name: restaurant_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_restaurants')
+                field: restaurant_id
+      - name: courier_id
+        description: Null until a courier is assigned.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_couriers')
+                field: courier_id
+      - name: is_paid
+        description: True when one payment attempt succeeded.
       - name: preparation_minutes
         description: From acceptance to courier pickup, including any wait for the courier.
       - name: transit_minutes

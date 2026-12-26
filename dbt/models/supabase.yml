@@ -1,0 +1,125 @@
+version: 2
+
+models:
+  - name: stg_users
+    description: Current version of each customer with a normalised email. Restricted.
+    columns:
+      - name: user_id
+        data_tests: [not_null, unique]
+      - name: email
+        data_tests: [not_null, unique]
+      - name: account_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [active, suspended, deleted]
+
+  - name: stg_payments
+    description: Current version of each payment attempt.
+    columns:
+      - name: payment_id
+        data_tests: [not_null, unique]
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: payment_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [succeeded, failed]
+      - name: payment_method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [card, bank_transfer, cash_on_delivery, wallet]
+      - name: currency
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [EUR]
+
+  - name: stg_order_items
+    description: Current version of each order line.
+    columns:
+      - name: order_item_id
+        data_tests: [not_null, unique]
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: item_category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Main, Side, Dessert, Drink]
+
+  - name: stg_restaurants
+    description: Current version of each restaurant.
+    columns:
+      - name: restaurant_id
+        data_tests: [not_null, unique]
+
+  - name: stg_couriers
+    description: Current version of each courier without contact details.
+    columns:
+      - name: courier_id
+        data_tests: [not_null, unique]
+      - name: vehicle_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [scooter, bicycle, motorcycle]
+
+  - name: int_order_payments
+    description: One row per order with attempts, failures and the paid amount.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+
+  - name: int_order_items
+    description: One row per order with line counts and the lines total.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+
+  - name: fct_payments
+    description: One row per payment attempt with Lisbon payment dates.
+    columns:
+      - name: payment_id
+        data_tests: [not_null, unique]
+
+  - name: dim_customers
+    description: One row per customer with order counts and no contact details.
+    columns:
+      - name: user_id
+        data_tests: [not_null, unique]
+
+  - name: dim_restaurants
+    description: One row per restaurant.
+    columns:
+      - name: restaurant_id
+        data_tests: [not_null, unique]
+
+  - name: dim_couriers
+    description: One row per courier with no contact details.
+    columns:
+      - name: courier_id
+        data_tests: [not_null, unique]
+
+  - name: mart_delivery_performance
+    description: >
+      Orders, cancellations and delivery stages by restaurant city, cuisine and
+      Lisbon hour. Timings cover delivered orders.
+
+  - name: mart_payment_reliability
+    description: Payment failures, retries and recoveries by method.
+    columns:
+      - name: payment_method
+        data_tests: [not_null, unique]

@@ -5,13 +5,22 @@ import re
 from datetime import UTC, datetime
 from unittest.mock import patch
 
+import pyarrow as pa
 import pytest
 from fakes import FakeS3
 
 from cdebite.lake_batch import Batch, BatchConflict, publish_batch
 from cdebite.load_redshift import main
+from cdebite.postgres_batch import ARROW_TYPES
 from cdebite.redshift_data import Warehouse, WarehouseError
-from cdebite.redshift_load import copy_manifest_key, literal, load_batch, stage_table
+from cdebite.redshift_load import (
+    copy_manifest_key,
+    landing_tables,
+    literal,
+    load_batch,
+    redshift_type,
+    stage_table,
+)
 
 BATCH = Batch(
     "supabase",
@@ -165,3 +174,72 @@ def test_command_prints_reconciled_counts(lake, capsys):
         f"status=loaded | batch_id={BATCH.batch_id} | manifest_rows=3 "
         "| staged_rows=3 | landing_rows=3\n"
     )
+
+
+COLUMNS = [
+    {"name": "user_id", "source_type": "uuid", "parquet_type": "string"},
+    {"name": "email", "source_type": "text", "parquet_type": "string"},
+    {"name": "balance", "source_type": "numeric", "parquet_type": "decimal128(10, 2)"},
+    {"name": "is_active", "source_type": "boolean", "parquet_type": "bool"},
+    {
+        "name": "created_at",
+        "source_type": "timestamp with time zone",
+        "parquet_type": "timestamp[us, tz=UTC]",
+    },
+]
+
+
+def test_landing_tables_follow_the_recorded_schema():
+    template, landing = landing_tables("users", COLUMNS)
+
+    fields = (
+        '"user_id" varchar(36), "email" varchar(4096), "balance" decimal(10, 2), '
+        '"is_active" boolean, "created_at" timestamp'
+    )
+    assert template == f"create table if not exists copy_stage.users ({fields})"
+    assert landing == (
+        f"create table if not exists landing.users ({fields}, "
+        "_batch_id varchar(64) not null, _loaded_at timestamp not null)"
+    )
+
+
+def test_every_type_the_extractor_writes_has_a_redshift_type():
+    written = {*ARROW_TYPES.values(), pa.decimal128(9, 6)}
+    for arrow_type in written:
+        column = {"name": "c", "source_type": "x", "parquet_type": str(arrow_type)}
+        assert redshift_type(column)
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "message"),
+    [
+        ("users", {"name": "c", "source_type": "x", "parquet_type": "binary"}, "No"),
+        (
+            "users",
+            {"name": "bad name", "source_type": "x", "parquet_type": "bool"},
+            "Unsafe",
+        ),
+        (
+            "users;drop",
+            {"name": "c", "source_type": "x", "parquet_type": "bool"},
+            "Unsafe",
+        ),
+    ],
+)
+def test_unknown_types_and_unsafe_names_are_refused(table, column, message):
+    with pytest.raises(ValueError, match=message):
+        landing_tables(table, [column])
+
+
+def test_a_manifest_with_columns_creates_its_tables_before_loading(tmp_path):
+    s3 = FakeS3()
+    part = tmp_path / "part.parquet"
+    part.write_bytes(PARQUET)
+    publish_batch(s3, "lake", BATCH, [part], {"rows": 3, "columns": COLUMNS[:1]})
+    warehouse = FakeWarehouse(staged_rows=3)
+
+    load_batch(s3, "lake", warehouse, WAREHOUSE, BATCH)
+
+    tables, ledger, *_ = warehouse.batches
+    assert tables == landing_tables("orders", COLUMNS[:1])
+    assert "from audit.batch_loads" in ledger[0]

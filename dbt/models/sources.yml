@@ -19,6 +19,32 @@ sources:
           - name: _loaded_at
             description: Time this version entered the warehouse in UTC.
 
+      - name: users
+        description: Every loaded version of each customer account. Restricted personal data.
+        columns:
+          - name: user_id
+            data_tests: [not_null]
+      - name: payments
+        description: Every loaded version of each payment attempt. Retries share an order.
+        columns:
+          - name: payment_id
+            data_tests: [not_null]
+      - name: order_items
+        description: Every loaded copy of each order line.
+        columns:
+          - name: order_item_id
+            data_tests: [not_null]
+      - name: restaurants
+        description: Every loaded version of each restaurant.
+        columns:
+          - name: restaurant_id
+            data_tests: [not_null]
+      - name: couriers
+        description: Every loaded copy of each courier. Restricted personal data.
+        columns:
+          - name: courier_id
+            data_tests: [not_null]
+
       - name: driver_gps_pings
         description: >
           Restricted GPS receipts from the active file versions. Include each
