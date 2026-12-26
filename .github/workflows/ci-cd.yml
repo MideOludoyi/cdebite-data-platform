@@ -1,0 +1,100 @@
+# CI checks every push and pull request. CD publishes the pipeline image to ECR
+# only from main, and only after every check passes.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  # Superseded pull request checks can stop. A publish from main always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    name: Lint and test Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints-dev.txt
+      - run: pip install -e ".[dev]" -c constraints-dev.txt
+      - run: ruff check src tests dags
+      - run: ruff format --check src tests dags
+      - run: pytest -q
+
+  dbt:
+    name: Parse the dbt project
+    runs-on: ubuntu-latest
+    # Parsing never connects, so placeholders satisfy the profile.
+    env:
+      DBT_REDSHIFT_HOST: ci.invalid
+      DBT_REDSHIFT_USER: ci
+      DBT_REDSHIFT_PASSWORD: ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: dbt/constraints.txt
+      - run: pip install -r dbt/requirements.txt -c dbt/constraints.txt
+      - run: dbt parse --project-dir dbt --profiles-dir dbt
+
+  terraform:
+    name: Check Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive infra
+      - name: Validate each configuration without its backend
+        run: |
+          for dir in infra/bootstrap infra/platform; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done
+
+  publish:
+    name: Build and push the image to ECR
+    needs: [python, dbt, terraform]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      # GitHub's OIDC token is exchanged for the publish role. No AWS keys are stored.
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_PUBLISH_ROLE_ARN }}
+          aws-region: eu-central-1
+          mask-aws-account-id: true
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v4
+      # Tags are immutable in ECR, so each commit publishes exactly one image.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/cdebite-pipeline:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
