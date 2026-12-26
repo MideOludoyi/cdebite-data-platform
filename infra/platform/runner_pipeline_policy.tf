@@ -1,7 +1,7 @@
 locals {
   # Created outside Terraform so the logins never enter state. Only their names are used here.
   source_login_parameter_arns = [
-    for name in ["supabase", "s3-reader"] :
+    for name in ["supabase", "s3-reader", "sheets"] :
     "arn:aws:ssm:eu-central-1:${var.project_account_id}:parameter/cdebite/source/${name}"
   ]
 }
