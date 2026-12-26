@@ -3,7 +3,11 @@
 !src/**/*.py
 !dags/**/*.py
 !warehouse/**/*.sql
+!certs/*.crt
 !dbt/dbt_project.yml
+!dbt/profiles.yml
+!dbt/requirements.txt
+!dbt/constraints.txt
 !dbt/models/**/*.sql
 !dbt/models/**/*.yml
 !dbt/macros/**/*.sql

@@ -1,0 +1,116 @@
+# Local Airflow for CDEBite: LocalExecutor, PostgreSQL metadata and the
+# pipeline image. Settings come from the ignored .env file beside this one.
+x-airflow-common: &airflow-common
+  image: cdebite-pipeline:local
+  build: .
+  user: "50000:0"
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?Set it in .env}
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?Set it in .env}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${AIRFLOW_DB_PASSWORD:?Set it in .env}@postgres/airflow
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # The runner role, assumed through the operator's own AWS login.
+    AWS_PROFILE: cdebite-runner
+    AWS_REGION: eu-central-1
+    CDEBITE_SOURCE_PARAMETER: /cdebite/source/supabase
+    CDEBITE_SOURCE_SCHEMA: ${CDEBITE_SOURCE_SCHEMA:?Set it in .env}
+    CDEBITE_SOURCE_CA_FILE: /opt/airflow/certs/supabase-prod-ca-2021.crt
+    CDEBITE_LAKE_BUCKET: ${CDEBITE_LAKE_BUCKET:?Set it in .env}
+    CDEBITE_WORKGROUP: cdebite
+    CDEBITE_DATABASE: cdebite
+    CDEBITE_WAREHOUSE_SECRET_ARN: ${CDEBITE_WAREHOUSE_SECRET_ARN:?Set it in .env}
+    CDEBITE_ALERT_TOPIC_ARN: ${CDEBITE_ALERT_TOPIC_ARN:?Set it in .env}
+    DBT_REDSHIFT_HOST: ${DBT_REDSHIFT_HOST:?Set it in .env}
+  volumes:
+    # Profiles are read-only. The SDK refreshes the SSO token in place, so only
+    # the token cache is writable.
+    - ${HOME}/.aws/config:/home/airflow/.aws/config:ro
+    - ${HOME}/.aws/sso/cache:/home/airflow/.aws/sso/cache
+    - airflow-logs:/opt/airflow/logs
+  depends_on: &airflow-depends-on
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Set it in .env}
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-common
+    command: version
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?Set it in .env}
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    # Reachable from this Mac only.
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  airflow-db:
+  airflow-logs:
