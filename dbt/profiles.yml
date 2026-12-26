@@ -1,0 +1,16 @@
+# Every value that identifies the account or grants access comes from the
+# environment at run time, so this file holds no secrets.
+cdebite:
+  target: dev
+  outputs:
+    dev:
+      type: redshift
+      host: "{{ env_var('DBT_REDSHIFT_HOST') }}"
+      port: 5439
+      dbname: cdebite
+      user: "{{ env_var('DBT_REDSHIFT_USER') }}"
+      password: "{{ env_var('DBT_REDSHIFT_PASSWORD') }}"
+      schema: analytics
+      threads: 4
+      sslmode: verify-full
+      connect_timeout: 30

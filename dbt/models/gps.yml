@@ -1,21 +1,5 @@
 version: 2
 
-sources:
-  - name: landing
-    schema: landing
-    tables:
-      - name: driver_gps_pings
-        description: >
-          Restricted GPS receipts from the active file versions. Include each
-          committed file once, retaining all original receipts within it.
-        columns:
-          - name: ping_id
-            description: A logical ping may occur in several source rows.
-          - name: ping_timestamp
-            description: Time of the GPS observation in UTC.
-          - name: received_at
-            description: Time the source received this copy in UTC.
-
 models:
   - name: stg_gps_readings
     description: >

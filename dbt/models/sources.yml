@@ -1,0 +1,32 @@
+version: 2
+
+sources:
+  - name: landing
+    schema: landing
+    tables:
+      - name: orders
+        description: >
+          Every loaded version of each order. A later batch can carry a newer
+          version of the same order, so models keep the latest. Delivery
+          coordinates stay here, restricted, and no model selects them.
+        columns:
+          - name: order_id
+            data_tests: [not_null]
+          - name: updated_at
+            description: Last source change in UTC. Decides which version is current.
+          - name: _batch_id
+            description: Lake batch that delivered this version.
+          - name: _loaded_at
+            description: Time this version entered the warehouse in UTC.
+
+      - name: driver_gps_pings
+        description: >
+          Restricted GPS receipts from the active file versions. Include each
+          committed file once, retaining all original receipts within it.
+        columns:
+          - name: ping_id
+            description: A logical ping may occur in several source rows.
+          - name: ping_timestamp
+            description: Time of the GPS observation in UTC.
+          - name: received_at
+            description: Time the source received this copy in UTC.

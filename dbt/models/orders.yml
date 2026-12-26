@@ -1,0 +1,56 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: >
+      Current version of each order with cleaned promo codes and statuses.
+      Promo codes arrive in mixed case, so they are trimmed and upper-cased.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+      - name: user_id
+        data_tests: [not_null]
+      - name: restaurant_id
+        data_tests: [not_null]
+      - name: order_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [placed, preparing, picked_up, delivered, cancelled]
+
+  - name: fct_orders
+    description: >
+      One row per order with Lisbon business dates, money and milestone
+      intervals in minutes. Intervals are null until both milestones exist.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+      - name: order_date
+        description: Lisbon calendar date of placement.
+        data_tests: [not_null]
+      - name: preparation_minutes
+        description: From acceptance to courier pickup, including any wait for the courier.
+      - name: transit_minutes
+        description: From courier pickup to delivery.
+      - name: delivery_minutes
+        description: From placement to delivery.
+      - name: user_order_number
+        description: Position of this order among the customer's loaded orders.
+      - name: later_orders_by_user
+        description: Number of the customer's orders placed after this one.
+
+  - name: mart_daily_orders
+    description: >
+      Daily orders, cancellations, promo use, delivered revenue and delivery
+      times by Lisbon business date. Money and timings cover delivered orders.
+    columns:
+      - name: order_date
+        data_tests: [not_null, unique]
+
+  - name: mart_promo_performance
+    description: >
+      Promo codes compared with orders without a code. followed_pct shows how
+      often the customer ordered again after using the code.
+    columns:
+      - name: promo_code
+        data_tests: [not_null, unique]
