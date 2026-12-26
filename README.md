@@ -131,30 +131,92 @@ Cleaning rules come from aggregate profiles of the landed data, not assumptions:
 
 ## Run it locally
 
-Prerequisites: Docker, the AWS CLI with the `dpe-org-admin` and `cde-source` profiles, `jq`, Terraform 1.10 or later and the Google Cloud CLI.
+You need no cloud access to check the code. Running the full pipeline needs your own AWS account and access to the course data sources.
 
-1. Create the state bucket with `infra/bootstrap`, then run `terraform -chdir=infra/platform init -backend-config="bucket=<state bucket>"` and `apply`. Repeat for `infra/google` after signing in with `gcloud auth application-default login`. A project created through the API starts with no services, so enable `serviceusage.googleapis.com` and `cloudresourcemanager.googleapis.com` with `gcloud` once before its first full apply. Each configuration reads an ignored `terraform.tfvars`.
-2. Store three SecureStrings: `/cdebite/source/supabase` and `/cdebite/source/s3-reader` copy the institute's read-only credentials, and `/cdebite/source/sheets` holds the Sheets reader's key with the four spreadsheet IDs. Share each tracker with the reader as Viewer.
-3. Copy `.env.example` to `.env` (mode 600) and fill in the bucket, secret ARN, topic ARN, warehouse host and generated Airflow secrets.
-4. Sign in and start the stack:
+### Check the code without cloud access
 
-```sh
-aws sso login --profile dpe-org-admin
-docker compose up -d
-docker compose exec airflow-scheduler airflow dags unpause cdebite_pipeline
-docker compose exec airflow-scheduler airflow dags trigger cdebite_pipeline \
-  -c '{"start": "2026-10-01T00:00:00Z", "end": "2026-11-02T00:00:00Z"}'
-```
-
-The UI is at `http://localhost:8080`, bound to this machine only. Containers assume the least-privilege runner role through your SSO session, so an expired session shows as `TokenRetrievalError` until `aws sso login` is repeated.
-
-Run the checks that CI runs, after `python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]" -c constraints-dev.txt` and a separate `.venv-dbt` from `dbt/requirements.txt`:
+These are the checks CI runs on every push:
 
 ```sh
+python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]" -c constraints-dev.txt
+python3.12 -m venv .venv-dbt && .venv-dbt/bin/pip install -r dbt/requirements.txt -c dbt/constraints.txt
 .venv/bin/ruff check src tests dags && .venv/bin/python -m pytest -q
-.venv-dbt/bin/dbt parse --project-dir dbt --profiles-dir dbt
+DBT_REDSHIFT_HOST=ci.invalid DBT_REDSHIFT_USER=ci DBT_REDSHIFT_PASSWORD=ci \
+  .venv-dbt/bin/dbt parse --project-dir dbt --profiles-dir dbt
 terraform fmt -check -recursive infra
 ```
+
+`dbt parse` never connects, so the three placeholder values are enough.
+
+### Run the full pipeline in your own AWS account
+
+| You need | Why |
+|---|---|
+| An AWS account and an IAM Identity Center (SSO) profile with admin rights in the AWS CLI | Terraform creates the resources, and Airflow uses this sign-in to reach the runner role. Any profile name works. This section writes it as `<admin-profile>`. Mine is called `dpe-org-admin`, and nothing in the code depends on that name. |
+| The course's read-only source logins | The Supabase PostgreSQL login and the institute's S3 read keys. I keep the S3 keys in a CLI profile called `cde-source`. The pipeline itself never uses that profile; it reads copies from Parameter Store. |
+| A Google account, and the owner of the four tracker sheets | Terraform creates a Google Cloud project with a read-only Sheets service account. The owner shares the sheets with it. |
+| Docker, Terraform 1.10 or later and the Google Cloud CLI | Local tools |
+
+1. **Fill in the Terraform variables.** Each configuration reads its own ignored `terraform.tfvars`:
+   - `infra/bootstrap`: `project_account_id`, your 12-digit AWS account ID.
+   - `infra/platform`:
+     - `project_account_id`.
+     - `alert_email`: the address for failure alerts. Confirm the subscription email AWS sends.
+     - `operator_principal_arn`: the IAM role behind `<admin-profile>`, which is allowed to assume the runner role. For SSO, this is the `AWSReservedSSO_…` role ARN shown in the IAM console.
+     - `operator_cidr`: your public IP address as `/32`, so your machine can reach Redshift over TLS. Leave it out to keep the warehouse private.
+   - `infra/google`: `project_id`, a new and globally unique Google Cloud project ID.
+2. **Create the cloud resources.** `infra/bootstrap` creates the bucket that holds every Terraform state, including its own. That bucket does not exist yet, so bootstrap first runs with local state and then moves it into the bucket.
+
+   ```sh
+   aws sso login --profile <admin-profile> && export AWS_PROFILE=<admin-profile>
+   printf 'terraform {\n  backend "local" {}\n}\n' > infra/bootstrap/backend_override.tf
+   terraform -chdir=infra/bootstrap init && terraform -chdir=infra/bootstrap apply
+   STATE_BUCKET=$(terraform -chdir=infra/bootstrap output -raw state_bucket_name)
+   rm infra/bootstrap/backend_override.tf
+   terraform -chdir=infra/bootstrap init -migrate-state -backend-config="bucket=$STATE_BUCKET"
+   terraform -chdir=infra/platform init -backend-config="bucket=$STATE_BUCKET" && terraform -chdir=infra/platform apply
+   gcloud auth application-default login
+   terraform -chdir=infra/google init -backend-config="bucket=$STATE_BUCKET" && terraform -chdir=infra/google apply
+   ```
+
+   A Google project created through the API starts with no services. If its first apply stops with `SERVICE_DISABLED`, run `gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com --project <project_id>` and apply again.
+3. **Store the source logins** as SecureString parameters in `eu-central-1` with `aws ssm put-parameter --type SecureString`. Keep the values out of Git and shell history.
+
+   | Parameter | JSON fields |
+   |---|---|
+   | `/cdebite/source/supabase` | `host`, `username`, `password`, and optionally `port` and `dbname` |
+   | `/cdebite/source/s3-reader` | `access_key_id`, `secret_access_key` |
+   | `/cdebite/source/sheets` | `service_account`: a JSON key for the reader, from `gcloud iam service-accounts keys create`. `spreadsheets`: each tracker's name mapped to its spreadsheet ID. |
+
+   The tracker names are `courier_shifts_incentives`, `marketing_campaigns_promos`, `restuarant_commission_contracts` (spelled as its owner named it) and `support_refunds_disputes`. Share each sheet as Viewer with the address from `terraform -chdir=infra/google output -raw sheets_reader_email`.
+4. **Let Docker act as the runner role.** Add this profile to `~/.aws/config`. Compose sets `AWS_PROFILE: cdebite-runner`, so keep the name. It mounts only `~/.aws/config` and the SSO token cache, which is why the admin profile must use SSO.
+
+   ```ini
+   [profile cdebite-runner]
+   role_arn = <runner role ARN>
+   source_profile = <admin-profile>
+   region = eu-central-1
+   ```
+
+   The runner role ARN is the `arn` line of `terraform -chdir=infra/platform state show aws_iam_role.runner`.
+5. **Fill in `.env`.** Copy `.env.example` to `.env` and run `chmod 600 .env`.
+   - Generate fresh random values for the four Airflow secrets. `AIRFLOW_ADMIN_PASSWORD` is the password for the `admin` user in the Airflow UI.
+   - `CDEBITE_LAKE_BUCKET`: `terraform -chdir=infra/platform output -raw data_lake_bucket_name`.
+   - `CDEBITE_WAREHOUSE_SECRET_ARN`: `admin_password_secret_arn` in `terraform -chdir=infra/platform state show aws_redshiftserverless_namespace.warehouse`.
+   - `CDEBITE_ALERT_TOPIC_ARN`: `arn` in `terraform -chdir=infra/platform state show aws_sns_topic.alerts`.
+   - `DBT_REDSHIFT_HOST`: the endpoint `address` in `terraform -chdir=infra/platform state show aws_redshiftserverless_workgroup.warehouse`.
+   - `CDEBITE_SOURCE_SCHEMA`: the source schema that holds the six Supabase tables.
+6. **Start Airflow and run October:**
+
+   ```sh
+   aws sso login --profile <admin-profile>
+   docker compose up -d
+   docker compose exec airflow-scheduler airflow dags unpause cdebite_pipeline
+   docker compose exec airflow-scheduler airflow dags trigger cdebite_pipeline \
+     -c '{"start": "2026-10-01T00:00:00Z", "end": "2026-11-02T00:00:00Z"}'
+   ```
+
+The UI is at `http://localhost:8080` and is bound to this machine only. Containers run every task as the least-privilege runner role through your SSO session. When that session expires, tasks fail with `TokenRetrievalError` until you run `aws sso login` again.
 
 ## Evidence
 
